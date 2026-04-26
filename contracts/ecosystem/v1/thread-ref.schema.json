@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ThreadRef",
+  "type": "object",
+  "required": ["scope", "key"],
+  "properties": {
+    "scope": {
+      "type": "string",
+      "enum": ["domain", "video", "market", "tx", "place", "star"]
+    },
+    "key": { "type": "string", "minLength": 1 }
+  }
+}

@@ -1,0 +1,22 @@
+import { notFound } from "next/navigation";
+import { WatchPlayer } from "../../../components/WatchPlayer";
+import { getVideoById } from "../../../lib/db/repositories";
+import { getPlaybackSrc } from "../../../lib/video/playback";
+
+export default async function WatchPage({ params }) {
+  const data = await getVideoById(params.videoId);
+  if (!data) notFound();
+
+  const src = getPlaybackSrc(data.video);
+
+  return (
+    <main className="container">
+      <WatchPlayer
+        videoId={data.video.id}
+        channelId={data.channel.id}
+        title={data.video.title}
+        src={src}
+      />
+    </main>
+  );
+}

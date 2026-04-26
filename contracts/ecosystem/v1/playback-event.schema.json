@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "StreamyPlaybackEvent",
+  "type": "object",
+  "required": ["eventId", "type", "slotId", "campaignId"],
+  "properties": {
+    "eventId": { "type": "string", "minLength": 1 },
+    "type": {
+      "type": "string",
+      "enum": ["impression", "click", "viewability", "start", "quartile", "complete"]
+    },
+    "slotId": { "type": "string", "minLength": 1 },
+    "campaignId": { "type": "string", "minLength": 1 },
+    "sequence": { "type": "integer" },
+    "sentAt": { "type": "string" },
+    "context": {
+      "type": "object",
+      "properties": {
+        "correlationId": { "type": "string" },
+        "contentRef": {
+          "type": "object",
+          "required": ["kind", "id"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["video", "domain", "market", "tx", "place", "star"] },
+            "id": { "type": "string", "minLength": 1 },
+            "source": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
