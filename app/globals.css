@@ -78,3 +78,38 @@ td {
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
   padding: 0.5rem 0.25rem;
 }
+
+@keyframes marketing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.marketing-reveal {
+  opacity: 0;
+  animation: marketing-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.marketing-reveal-1 {
+  animation-delay: 0.03s;
+}
+
+.marketing-reveal-2 {
+  animation-delay: 0.1s;
+}
+
+.marketing-reveal-3 {
+  animation-delay: 0.18s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketing-reveal {
+    animation: none;
+    opacity: 1;
+  }
+}

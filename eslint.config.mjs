@@ -8,7 +8,6 @@ export default [
       ".next/**",
       "dist/**",
       "contracts/**",
-      "public/streamy-mirror.html",
       "src/**",
     ],
   },

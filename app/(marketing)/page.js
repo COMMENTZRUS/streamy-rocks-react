@@ -3,7 +3,10 @@ import { AuthButtons } from "../../components/AuthButtons";
 export default function MarketingHome() {
   return (
     <main className="container grid">
-      <section className="card" style={{ background: "#92f6b3", color: "#081019" }}>
+      <section
+        className="card marketing-reveal marketing-reveal-1"
+        style={{ background: "#92f6b3", color: "#081019" }}
+      >
         <h1 style={{ marginTop: 0, fontSize: "clamp(2rem, 6vw, 4rem)", lineHeight: 1 }}>
           Streamy.Rocks
           <br />
@@ -18,10 +21,10 @@ export default function MarketingHome() {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card marketing-reveal marketing-reveal-2">
         <h2 style={{ marginTop: 0 }}>The future of streaming is decentralized</h2>
         <p>
-          This web app mirrors the Streamy TV vision while adding creator-owned channels,
+          This web app extends the Streamy TV vision with creator-owned channels,
           ad monetization, and payout reporting in a standalone repo.
         </p>
       </section>
