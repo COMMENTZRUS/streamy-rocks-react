@@ -113,3 +113,177 @@ td {
     opacity: 1;
   }
 }
+
+/* Full-page marketing hero (self-hosted — no third-party site builders) */
+.marketing-page {
+  min-height: 100vh;
+  padding: clamp(1rem, 4vw, 2.5rem) 1.25rem 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #061018;
+  background-image:
+    linear-gradient(180deg, rgba(6, 16, 24, 0.55) 0%, rgba(6, 16, 24, 0.88) 100%),
+    radial-gradient(ellipse 100% 70% at 50% 100%, rgba(40, 95, 72, 0.45) 0%, transparent 55%),
+    radial-gradient(ellipse 80% 50% at 20% 30%, rgba(55, 120, 140, 0.2) 0%, transparent 45%),
+    linear-gradient(168deg, #0c2218 0%, #0a1824 35%, #061018 100%);
+}
+
+.marketing-hero-card {
+  width: 100%;
+  max-width: 1040px;
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.marketing-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 860px) {
+  .marketing-hero-grid {
+    grid-template-columns: 1.05fr 0.95fr;
+    min-height: min(520px, 70vh);
+  }
+}
+
+.marketing-hero-copy {
+  padding: clamp(1.5rem, 4vw, 2.75rem);
+  background: rgba(146, 246, 179, 0.88);
+  color: #081019;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.marketing-hero-title {
+  margin: 0;
+  font-size: clamp(1.85rem, 4.2vw, 2.85rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.marketing-hero-subtitle {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: clamp(1rem, 2.4vw, 1.35rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.marketing-hero-lede {
+  margin: 1.1rem 0 0;
+  max-width: 42ch;
+  font-size: clamp(0.92rem, 1.6vw, 1.02rem);
+  line-height: 1.55;
+  color: rgba(8, 16, 25, 0.88);
+}
+
+.marketing-hero-ctas {
+  margin-top: 1.35rem;
+}
+
+/* Match prior landing: outline primary CTA, solid secondary on mint panel */
+.marketing-hero-ctas .btn-primary {
+  background: transparent;
+  color: #081019;
+  border: 2px solid #081019;
+}
+
+.marketing-hero-ctas .btn-primary:hover {
+  background: rgba(8, 16, 25, 0.06);
+}
+
+.marketing-hero-ctas .btn-secondary {
+  background: #6ae094;
+  color: #04120c;
+  border: 2px solid rgba(4, 18, 12, 0.15);
+}
+
+.marketing-hero-ctas .btn-secondary:hover {
+  filter: brightness(1.04);
+}
+
+.marketing-hero-visual {
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  background: linear-gradient(145deg, rgba(28, 42, 54, 0.95) 0%, rgba(12, 22, 34, 0.98) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+@media (min-width: 860px) {
+  .marketing-hero-visual {
+    border-top: none;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}
+
+.marketing-device {
+  text-align: center;
+  max-width: 280px;
+}
+
+.marketing-device-body {
+  margin: 0 auto;
+  width: min(240px, 70vw);
+  aspect-ratio: 3.2 / 1;
+  border-radius: 0.45rem;
+  background: linear-gradient(160deg, #1e4d6e 0%, #0f2840 45%, #0a1c2e 100%);
+  border: 1px solid rgba(146, 246, 179, 0.35);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.35) inset,
+    0 12px 40px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.marketing-device-body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent 2px,
+    rgba(146, 246, 179, 0.04) 2px,
+    rgba(146, 246, 179, 0.04) 3px
+  );
+  pointer-events: none;
+}
+
+.marketing-device-logo {
+  position: relative;
+  z-index: 1;
+  font-weight: 800;
+  font-size: clamp(1.1rem, 3vw, 1.45rem);
+  letter-spacing: -0.04em;
+  color: #ecf7f1;
+}
+
+.marketing-device-tag {
+  position: relative;
+  z-index: 1;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(146, 246, 179, 0.85);
+}
+
+.marketing-device-caption {
+  margin: 1rem 0 0;
+  font-size: 0.82rem;
+  color: rgba(236, 247, 241, 0.55);
+}
