@@ -287,3 +287,217 @@ td {
   font-size: 0.82rem;
   color: rgba(236, 247, 241, 0.55);
 }
+
+/* Long-scroll “mirror” marketing (same story as legacy public page, self-hosted) */
+.marketing-page--mirror-top {
+  min-height: auto;
+  align-items: flex-start;
+  padding-top: clamp(1rem, 4vw, 2.25rem);
+  padding-bottom: clamp(1.5rem, 4vw, 3rem);
+}
+
+.mirror-site {
+  min-height: 100vh;
+  background: #061018;
+  color: #ecf7f1;
+}
+
+.mirror-scroll {
+  padding-bottom: 3rem;
+}
+
+.mirror-section {
+  padding: clamp(2rem, 5vw, 3.5rem) 1.25rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.mirror-section--tight {
+  padding-top: clamp(1.25rem, 3vw, 2rem);
+  padding-bottom: clamp(1.25rem, 3vw, 2rem);
+}
+
+.mirror-section--muted {
+  background: rgba(10, 22, 34, 0.65);
+}
+
+.mirror-section--mint {
+  background: rgba(146, 246, 179, 0.12);
+  border-color: rgba(146, 246, 179, 0.2);
+}
+
+.mirror-container {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.mirror-container--center {
+  text-align: center;
+}
+
+.mirror-h2 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.35rem, 3vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.mirror-h2--dark {
+  color: #081019;
+}
+
+.mirror-h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.mirror-prose {
+  margin: 0 0 1rem;
+  line-height: 1.65;
+  color: rgba(236, 247, 241, 0.88);
+  font-size: clamp(0.95rem, 1.8vw, 1.05rem);
+}
+
+.mirror-prose:last-child {
+  margin-bottom: 0;
+}
+
+.mirror-prose--accent {
+  color: rgba(200, 240, 215, 0.92);
+}
+
+.mirror-prose--dark {
+  color: rgba(8, 16, 25, 0.9);
+}
+
+.mirror-steps {
+  list-style: none;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.mirror-steps li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.mirror-step-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: rgba(146, 246, 179, 0.2);
+  color: #92f6b3;
+  font-weight: 800;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.mirror-steps p {
+  margin: 0.35rem 0 0;
+  line-height: 1.55;
+  color: rgba(236, 247, 241, 0.78);
+  font-size: 0.95rem;
+}
+
+.mirror-quotes {
+  margin-top: 1.5rem;
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 720px) {
+  .mirror-quotes {
+    grid-template-columns: repeat(3, 1fr);
+    align-items: stretch;
+  }
+}
+
+.mirror-quote {
+  margin: 0;
+  padding: 1rem 1.1rem;
+  border-radius: 0.75rem;
+  background: #0f1b28;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mirror-quote p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: rgba(236, 247, 241, 0.9);
+}
+
+.mirror-quote footer {
+  margin-top: 0.65rem;
+  font-size: 0.78rem;
+  color: rgba(236, 247, 241, 0.5);
+}
+
+.mirror-setup {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+@media (min-width: 520px) {
+  .mirror-setup {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.mirror-setup li {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.mirror-setup-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 0.35rem;
+  background: rgba(146, 246, 179, 0.18);
+  color: #92f6b3;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.mirror-cta {
+  background: linear-gradient(180deg, rgba(12, 34, 28, 0.5) 0%, rgba(6, 16, 24, 0.95) 100%);
+}
+
+.mirror-shipping {
+  margin: 0.5rem 0 1.25rem;
+  font-size: 0.9rem;
+  color: rgba(236, 247, 241, 0.55);
+}
+
+.mirror-cta-btn {
+  display: inline-flex;
+}
+
+.mirror-app-link {
+  margin: 1.5rem 0 0;
+  font-size: 0.88rem;
+}
+
+.mirror-app-link a {
+  color: rgba(146, 246, 179, 0.95);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
