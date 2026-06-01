@@ -18,7 +18,7 @@ jobs:
           cache: npm
 
       - name: Install
-        run: npm ci --include=optional
+        run: npm install --no-audit
 
       - name: Lint
         run: npm run lint
