@@ -20,5 +20,5 @@ jobs:
 
       - name: Remote smoke
         env:
-          SMOKE_BASE_URL: ${{ secrets.SMOKE_BASE_URL }}
+          SMOKE_BASE_URL: ${{ secrets.SMOKE_BASE_URL || 'https://streamy-rocks-react.vercel.app' }}
         run: npm run smoke
