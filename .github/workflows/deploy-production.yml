@@ -1,8 +1,7 @@
 name: Deploy Production
 
+# Vercel Git integration deploys on push to main. This workflow is a manual fallback only.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -14,6 +13,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Configure git author for Vercel verification
+        run: |
+          git config user.email "dev@commentzrus.com"
+          git config user.name "commentzrus"
 
       - uses: actions/setup-node@v4
         with:
