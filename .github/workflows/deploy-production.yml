@@ -15,19 +15,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Deploy to Vercel
+        uses: amondnet/vercel-action@v25
         with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install dependencies
-        run: npm install --no-audit
-
-      - name: Install Vercel CLI
-        run: npm install -g vercel@39.4.0
-
-      - name: Deploy to production
-        run: vercel deploy --prod --yes --archive=tgz --token=${{ secrets.VERCEL_TOKEN }}
-        env:
-          VERCEL_ORG_ID: team_dGDJe8ZLg6Qd8v6rqWMoQkbF
-          VERCEL_PROJECT_ID: prj_yuZKYNnlW53wQxGhKosfBvILq9K2
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: team_dGDJe8ZLg6Qd8v6rqWMoQkbF
+          vercel-project-id: prj_yuZKYNnlW53wQxGhKosfBvILq9K2
+          vercel-args: "--prod"
+          github-comment: false
