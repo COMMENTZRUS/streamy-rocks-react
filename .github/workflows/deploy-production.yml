@@ -23,7 +23,7 @@ jobs:
         run: npm install -g vercel@latest
 
       - name: Deploy to production
-        run: vercel deploy --prod --yes --archive=tgz --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel deploy --prod --yes --archive=tgz --no-wait --token=${{ secrets.VERCEL_TOKEN }}
         env:
           VERCEL_ORG_ID: team_dGDJe8ZLg6Qd8v6rqWMoQkbF
           VERCEL_PROJECT_ID: prj_yuZKYNnlW53wQxGhKosfBvILq9K2
