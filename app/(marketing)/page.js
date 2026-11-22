@@ -1,5 +1,9 @@
-import { redirect } from "next/navigation";
+import { MarketingHeroCard } from "../../components/MarketingHeroCard";
 
 export default function MarketingHome() {
-  redirect("/streamy-mirror.html");
+  return (
+    <main className="marketing-page">
+      <MarketingHeroCard />
+    </main>
+  );
 }
