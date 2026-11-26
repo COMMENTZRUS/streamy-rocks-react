@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { WatchPlayer } from "../../../components/WatchPlayer";
+import { CastToTvButton } from "../../../components/CastToTvButton";
 import { getVideoById } from "../../../lib/db/repositories";
 import { getPlaybackSrc } from "../../../lib/video/playback";
 
@@ -17,6 +18,7 @@ export default async function WatchPage({ params }) {
         title={data.video.title}
         src={src}
       />
+      <CastToTvButton videoId={data.video.id} title={data.video.title} uri={src} />
     </main>
   );
 }
