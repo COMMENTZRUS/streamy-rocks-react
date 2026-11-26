@@ -2,32 +2,60 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "../../../../lib/auth/session";
 import { getSessionChannel } from "../../../../lib/db/repositories";
-import { DEFAULT_CHAIN_CONFIG, isValidEvmAddress } from "../../../../lib/revenue/splitter";
+import {
+  EVM_CHAIN_CONFIG,
+  SOLANA_NETWORK_CONFIG,
+  isValidAddressForFamily,
+} from "../../../../lib/revenue/splitter";
 
 const localDestinations = globalThis.__streamySplitterDestinations || new Map();
 globalThis.__streamySplitterDestinations = localDestinations;
 
-const destinationSchema = z.object({
-  channelId: z.string().min(1).max(128),
-  destinationType: z.enum(["wallet", "splitter"]),
-  address: z.string().refine(isValidEvmAddress, "Valid non-zero EVM address required"),
-  chainId: z.coerce.number().int().positive().default(84532),
-  tokenAddress: z
-    .string()
-    .optional()
-    .default("")
-    .refine((v) => !v || isValidEvmAddress(v), "Invalid token address"),
-  collaborators: z
-    .array(
-      z.object({
-        shareholder: z.string().refine(isValidEvmAddress, "Invalid collaborator address"),
-        shares: z.coerce.number().int().nonnegative(),
-      })
-    )
-    .max(100)
-    .optional()
-    .default([]),
-});
+const destinationSchema = z
+  .object({
+    channelId: z.string().min(1).max(128),
+    chainFamily: z.enum(["solana", "evm"]).default("solana"),
+    network: z.string().max(32).optional().default(""),
+    destinationType: z.enum(["wallet", "splitter"]),
+    address: z.string().min(32).max(64),
+    chainId: z.coerce.number().int().positive().nullable().optional().default(null),
+    tokenAddress: z.string().max(64).optional().default(""),
+    collaborators: z
+      .array(
+        z.object({
+          shareholder: z.string().min(32).max(64),
+          shares: z.coerce.number().int().nonnegative(),
+        })
+      )
+      .max(100)
+      .optional()
+      .default([]),
+  })
+  .superRefine((val, ctx) => {
+    if (!isValidAddressForFamily(val.chainFamily, val.address)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          val.chainFamily === "solana"
+            ? "Valid Solana Base58 address required"
+            : "Valid non-zero EVM 0x address required",
+      });
+    }
+    if (val.tokenAddress && !isValidAddressForFamily(val.chainFamily, val.tokenAddress)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Invalid USDC mint / token address for selected chain",
+      });
+    }
+    for (const c of val.collaborators) {
+      if (!isValidAddressForFamily(val.chainFamily, c.shareholder)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Invalid collaborator address: ${c.shareholder}`,
+        });
+      }
+    }
+  });
 
 function getPayoutsServiceConfig() {
   return {
@@ -53,8 +81,10 @@ export async function GET(req) {
         const json = await res.json();
         return NextResponse.json({
           ok: true,
+          asset: "USDC",
           destination: json?.data || null,
-          chains: DEFAULT_CHAIN_CONFIG,
+          evmChains: EVM_CHAIN_CONFIG,
+          solanaNetworks: SOLANA_NETWORK_CONFIG,
           source: "streamy-payouts",
         });
       }
@@ -65,8 +95,10 @@ export async function GET(req) {
 
   return NextResponse.json({
     ok: true,
+    asset: "USDC",
     destination: localDestinations.get(channelId) || null,
-    chains: DEFAULT_CHAIN_CONFIG,
+    evmChains: EVM_CHAIN_CONFIG,
+    solanaNetworks: SOLANA_NETWORK_CONFIG,
     source: "local",
   });
 }
@@ -88,16 +120,39 @@ export async function POST(req) {
   }
 
   const data = parsed.data;
-  const chainDefaults = DEFAULT_CHAIN_CONFIG[data.chainId] || DEFAULT_CHAIN_CONFIG[84532];
-  const record = {
-    channelId: data.channelId,
-    destinationType: data.destinationType,
-    address: data.address.trim(),
-    chainId: data.chainId,
-    tokenAddress: data.tokenAddress || chainDefaults.usdcAddress,
-    collaborators: data.collaborators,
-    updatedAt: new Date().toISOString(),
-  };
+  let record;
+
+  if (data.chainFamily === "solana") {
+    const net = data.network === "mainnet-beta" ? "mainnet-beta" : "devnet";
+    const solCfg = SOLANA_NETWORK_CONFIG[net];
+    record = {
+      channelId: data.channelId,
+      chainFamily: "solana",
+      network: net,
+      asset: "USDC",
+      destinationType: data.destinationType,
+      address: data.address.trim(),
+      chainId: null,
+      tokenAddress: data.tokenAddress || solCfg.usdcMint,
+      collaborators: data.collaborators,
+      updatedAt: new Date().toISOString(),
+    };
+  } else {
+    const evmChainId = Number(data.chainId || 84532);
+    const evmCfg = EVM_CHAIN_CONFIG[evmChainId] || EVM_CHAIN_CONFIG[84532];
+    record = {
+      channelId: data.channelId,
+      chainFamily: "evm",
+      network: evmCfg.network,
+      asset: "USDC",
+      destinationType: data.destinationType,
+      address: data.address.trim(),
+      chainId: evmChainId,
+      tokenAddress: data.tokenAddress || evmCfg.usdcAddress,
+      collaborators: data.collaborators,
+      updatedAt: new Date().toISOString(),
+    };
+  }
 
   localDestinations.set(data.channelId, record);
 
@@ -112,6 +167,8 @@ export async function POST(req) {
           ...(apiKey ? { "x-streamy-key": apiKey } : {}),
         },
         body: JSON.stringify({
+          chainFamily: record.chainFamily,
+          network: record.network,
           destinationType: record.destinationType,
           address: record.address,
           chainId: record.chainId,

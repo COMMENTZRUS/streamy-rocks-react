@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import {
-  DEFAULT_CHAIN_CONFIG,
+  EVM_CHAIN_CONFIG,
+  SOLANA_NETWORK_CONFIG,
   decodeUint256Hex,
   encodeAvailableAllotmentCall,
   encodeWithdrawAllCall,
   isValidEvmAddress,
+  isValidSolanaAddress,
 } from "../lib/revenue/splitter";
 
 function formatUsdc(microsBigInt) {
@@ -15,10 +17,12 @@ function formatUsdc(microsBigInt) {
 }
 
 export function SplitterClaimPanel({ channelId }) {
+  const [chainFamily, setChainFamily] = useState("solana");
+  const [solanaNetwork, setSolanaNetwork] = useState("devnet");
+  const [evmChainId, setEvmChainId] = useState(84532);
   const [destinationType, setDestinationType] = useState("splitter");
   const [address, setAddress] = useState("");
-  const [chainId, setChainId] = useState(84532);
-  const [tokenAddress, setTokenAddress] = useState(DEFAULT_CHAIN_CONFIG[84532].usdcAddress);
+  const [tokenAddress, setTokenAddress] = useState(SOLANA_NETWORK_CONFIG.devnet.usdcMint);
   const [walletAddress, setWalletAddress] = useState("");
   const [availableMicros, setAvailableMicros] = useState(null);
   const [statusMsg, setStatusMsg] = useState("");
@@ -31,12 +35,19 @@ export function SplitterClaimPanel({ channelId }) {
       .then((json) => {
         if (!active || !json?.destination) return;
         const d = json.destination;
+        const fam = d.chainFamily === "evm" ? "evm" : "solana";
+        setChainFamily(fam);
         setDestinationType(d.destinationType || "splitter");
         setAddress(d.address || "");
-        setChainId(Number(d.chainId || 84532));
-        setTokenAddress(
-          d.tokenAddress || DEFAULT_CHAIN_CONFIG[Number(d.chainId || 84532)]?.usdcAddress || ""
-        );
+        if (fam === "solana") {
+          const net = d.network === "mainnet-beta" ? "mainnet-beta" : "devnet";
+          setSolanaNetwork(net);
+          setTokenAddress(d.tokenAddress || SOLANA_NETWORK_CONFIG[net].usdcMint);
+        } else {
+          const cid = Number(d.chainId || 84532);
+          setEvmChainId(cid);
+          setTokenAddress(d.tokenAddress || EVM_CHAIN_CONFIG[cid]?.usdcAddress || "");
+        }
       })
       .catch(() => {});
     return () => {
@@ -44,30 +55,55 @@ export function SplitterClaimPanel({ channelId }) {
     };
   }, [channelId]);
 
+  function handleChainFamilyChange(nextFamily) {
+    setChainFamily(nextFamily);
+    setWalletAddress("");
+    setAvailableMicros(null);
+    setStatusMsg("");
+    if (nextFamily === "solana") {
+      setTokenAddress(SOLANA_NETWORK_CONFIG[solanaNetwork].usdcMint);
+    } else {
+      setTokenAddress(EVM_CHAIN_CONFIG[evmChainId]?.usdcAddress || "");
+    }
+  }
+
   async function saveDestination(e) {
     e.preventDefault();
     setBusy(true);
     setStatusMsg("");
     try {
+      const payload =
+        chainFamily === "solana"
+          ? {
+              channelId,
+              chainFamily: "solana",
+              network: solanaNetwork,
+              destinationType,
+              address,
+              tokenAddress,
+            }
+          : {
+              channelId,
+              chainFamily: "evm",
+              chainId: Number(evmChainId),
+              destinationType,
+              address,
+              tokenAddress,
+            };
+
       const res = await fetch("/api/revenue/splitter", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          channelId,
-          destinationType,
-          address,
-          chainId: Number(chainId),
-          tokenAddress,
-        }),
+        body: JSON.stringify(payload),
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        setStatusMsg(json?.error || "Could not save payout destination.");
+        setStatusMsg(json?.error || "Could not save USDC payout destination.");
       } else {
         setStatusMsg(
           json.syncedToPayouts
-            ? "Saved payout destination and synced with Streamy Payouts."
-            : "Saved payout destination locally."
+            ? `Saved ${chainFamily === "solana" ? "Solana" : "EVM"} USDC destination and synced with Streamy Payouts.`
+            : `Saved ${chainFamily === "solana" ? "Solana" : "EVM"} USDC destination locally.`
         );
       }
     } catch (err) {
@@ -78,30 +114,85 @@ export function SplitterClaimPanel({ channelId }) {
   }
 
   async function connectWallet() {
+    setStatusMsg("");
+    if (chainFamily === "solana") {
+      const provider = typeof window !== "undefined" ? window.solana || window.phantom?.solana : null;
+      if (!provider) {
+        setStatusMsg("No Solana wallet detected. Connect Phantom/Backpack or use a Privy Solana wallet.");
+        return;
+      }
+      try {
+        const resp = await provider.connect();
+        const pubkey = resp?.publicKey?.toString() || provider.publicKey?.toString() || "";
+        if (pubkey) {
+          setWalletAddress(pubkey);
+          setStatusMsg(`Connected Solana wallet ${pubkey.slice(0, 6)}...${pubkey.slice(-4)}`);
+        }
+      } catch (err) {
+        setStatusMsg(err?.message || "Solana wallet connection canceled.");
+      }
+      return;
+    }
+
     if (typeof window === "undefined" || !window.ethereum) {
-      setStatusMsg("No browser wallet detected. Connect via Privy or an EVM wallet extension.");
+      setStatusMsg("No EVM wallet detected. Connect MetaMask/Coinbase Wallet or use a Privy EVM wallet.");
       return;
     }
     try {
       const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
       if (accounts?.[0]) {
         setWalletAddress(accounts[0]);
-        setStatusMsg(`Connected wallet ${accounts[0].slice(0, 6)}...${accounts[0].slice(-4)}`);
+        setStatusMsg(`Connected EVM wallet ${accounts[0].slice(0, 6)}...${accounts[0].slice(-4)}`);
       }
     } catch (err) {
-      setStatusMsg(err?.message || "Wallet connection canceled.");
+      setStatusMsg(err?.message || "EVM wallet connection canceled.");
     }
   }
 
   async function checkClaimable() {
+    if (chainFamily === "solana") {
+      if (!isValidSolanaAddress(address)) {
+        setStatusMsg("Enter a valid Solana splitter PDA or vault address first.");
+        return;
+      }
+      setBusy(true);
+      setStatusMsg("");
+      try {
+        const cfg = SOLANA_NETWORK_CONFIG[solanaNetwork];
+        const rpcRes = await fetch(cfg.rpcUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "getTokenAccountsByOwner",
+            params: [address, { mint: tokenAddress || cfg.usdcMint }, { encoding: "jsonParsed" }],
+          }),
+        });
+        const rpcJson = await rpcRes.json();
+        const accounts = rpcJson?.result?.value || [];
+        const totalMicros = accounts.reduce(
+          (sum, acc) => sum + BigInt(acc?.account?.data?.parsed?.info?.tokenAmount?.amount || "0"),
+          0n
+        );
+        setAvailableMicros(totalMicros);
+        setStatusMsg(`Solana SPL USDC vault balance: ${formatUsdc(totalMicros)}`);
+      } catch (err) {
+        setStatusMsg(err?.message || "Failed to query Solana SPL USDC balance.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     if (!isValidEvmAddress(address) || !isValidEvmAddress(walletAddress)) {
-      setStatusMsg("Enter a valid splitter address and connect your wallet first.");
+      setStatusMsg("Enter a valid EVM splitter address and connect your wallet first.");
       return;
     }
     setBusy(true);
     setStatusMsg("");
     try {
-      const cfg = DEFAULT_CHAIN_CONFIG[Number(chainId)] || DEFAULT_CHAIN_CONFIG[84532];
+      const cfg = EVM_CHAIN_CONFIG[Number(evmChainId)] || EVM_CHAIN_CONFIG[84532];
       const data = encodeAvailableAllotmentCall(walletAddress, tokenAddress || cfg.usdcAddress);
       const rpcRes = await fetch(cfg.rpcUrl, {
         method: "POST",
@@ -122,31 +213,31 @@ export function SplitterClaimPanel({ channelId }) {
         setStatusMsg(`On-chain claimable balance: ${formatUsdc(amt)}`);
       }
     } catch (err) {
-      setStatusMsg(err?.message || "Failed to query splitter balance.");
+      setStatusMsg(err?.message || "Failed to query EVM splitter balance.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function withdrawOnChain() {
+  async function withdrawEvmOnChain() {
     if (typeof window === "undefined" || !window.ethereum) {
-      setStatusMsg("Connect an EVM wallet (or Privy embedded wallet) to withdraw.");
+      setStatusMsg("Connect an EVM wallet (or Privy embedded wallet) to withdraw USDC.");
       return;
     }
     if (!isValidEvmAddress(address) || !isValidEvmAddress(walletAddress)) {
-      setStatusMsg("Valid splitter address and connected wallet required.");
+      setStatusMsg("Valid EVM splitter address and connected wallet required.");
       return;
     }
     setBusy(true);
     setStatusMsg("");
     try {
-      const cfg = DEFAULT_CHAIN_CONFIG[Number(chainId)] || DEFAULT_CHAIN_CONFIG[84532];
+      const cfg = EVM_CHAIN_CONFIG[Number(evmChainId)] || EVM_CHAIN_CONFIG[84532];
       const data = encodeWithdrawAllCall(walletAddress, tokenAddress || cfg.usdcAddress);
       const txHash = await window.ethereum.request({
         method: "eth_sendTransaction",
         params: [{ from: walletAddress, to: address, data }],
       });
-      setStatusMsg(`Withdrawal submitted: ${txHash}`);
+      setStatusMsg(`EVM USDC withdrawal submitted: ${txHash}`);
     } catch (err) {
       setStatusMsg(err?.message || "Withdrawal transaction rejected.");
     } finally {
@@ -156,14 +247,63 @@ export function SplitterClaimPanel({ channelId }) {
 
   return (
     <div style={{ marginTop: "1.5rem", paddingTop: "1.25rem", borderTop: "1px solid rgba(255,255,255,0.12)" }}>
-      <h4 style={{ marginTop: 0 }}>On-chain Payout Destination &amp; MultiSplitter Claim</h4>
-      <p style={{ opacity: 0.85, maxWidth: "62ch" }}>
-        Route your 20% creator ad settlements to a solo wallet or a deployed{" "}
-        <code>StreamyAdminSplitter</code> clone for automatic multi-collaborator splits. Android TV
-        sticks stay read-only and never hold wallet keys.
+      <h4 style={{ marginTop: 0 }}>Dual-Chain USDC Payout Destination &amp; Splitter Claim</h4>
+      <p style={{ opacity: 0.85, maxWidth: "66ch" }}>
+        Route your 20% creator ad settlements in <strong>USDC</strong> to either{" "}
+        <strong>Solana (SPL USDC — native to Panorama Protocol)</strong> or{" "}
+        <strong>Ethereum / Base (ERC20 USDC)</strong>. Android TV sticks stay read-only and never
+        hold wallet keys.
       </p>
 
-      <form onSubmit={saveDestination} className="grid" style={{ maxWidth: 520, gap: "0.6rem" }}>
+      <form onSubmit={saveDestination} className="grid" style={{ maxWidth: 540, gap: "0.6rem" }}>
+        <label>
+          Settlement Rail (USDC-only)
+          <select
+            value={chainFamily}
+            onChange={(e) => handleChainFamilyChange(e.target.value)}
+            style={{ display: "block", width: "100%", marginTop: 4 }}
+          >
+            <option value="solana">Solana (SPL USDC — native to Panorama)</option>
+            <option value="evm">Ethereum / Base (ERC20 USDC)</option>
+          </select>
+        </label>
+
+        {chainFamily === "solana" ? (
+          <label>
+            Solana Cluster
+            <select
+              value={solanaNetwork}
+              onChange={(e) => {
+                const net = e.target.value;
+                setSolanaNetwork(net);
+                setTokenAddress(SOLANA_NETWORK_CONFIG[net]?.usdcMint || "");
+              }}
+              style={{ display: "block", width: "100%", marginTop: 4 }}
+            >
+              <option value="devnet">Solana Devnet (Testnet)</option>
+              <option value="mainnet-beta">Solana Mainnet-Beta</option>
+            </select>
+          </label>
+        ) : (
+          <label>
+            EVM Network
+            <select
+              value={evmChainId}
+              onChange={(e) => {
+                const nextId = Number(e.target.value);
+                setEvmChainId(nextId);
+                setTokenAddress(EVM_CHAIN_CONFIG[nextId]?.usdcAddress || "");
+              }}
+              style={{ display: "block", width: "100%", marginTop: 4 }}
+            >
+              <option value={1}>Ethereum Mainnet (1)</option>
+              <option value={8453}>Base Mainnet (8453)</option>
+              <option value={11155111}>Ethereum Sepolia (11155111)</option>
+              <option value={84532}>Base Sepolia (84532)</option>
+            </select>
+          </label>
+        )}
+
         <label>
           Destination type
           <select
@@ -171,54 +311,55 @@ export function SplitterClaimPanel({ channelId }) {
             onChange={(e) => setDestinationType(e.target.value)}
             style={{ display: "block", width: "100%", marginTop: 4 }}
           >
-            <option value="splitter">Collaborator MultiSplitter (StreamyAdminSplitter)</option>
-            <option value="wallet">Solo EVM Wallet (EOA / Safe / Privy)</option>
+            <option value="splitter">
+              {chainFamily === "solana"
+                ? "Collaborator MultiSplitter PDA (streamy_usdc_splitter)"
+                : "Collaborator MultiSplitter (StreamyAdminSplitter)"}
+            </option>
+            <option value="wallet">
+              {chainFamily === "solana"
+                ? "Solo Solana Wallet (Phantom / Squads / Privy)"
+                : "Solo EVM Wallet (EOA / Safe / Privy)"}
+            </option>
           </select>
         </label>
 
         <label>
-          Network
-          <select
-            value={chainId}
-            onChange={(e) => {
-              const nextId = Number(e.target.value);
-              setChainId(nextId);
-              setTokenAddress(DEFAULT_CHAIN_CONFIG[nextId]?.usdcAddress || "");
-            }}
-            style={{ display: "block", width: "100%", marginTop: 4 }}
-          >
-            <option value={84532}>Base Sepolia (Testnet — 84532)</option>
-            <option value={8453}>Base Mainnet (8453)</option>
-          </select>
-        </label>
-
-        <label>
-          {destinationType === "splitter" ? "Splitter Contract Address" : "Recipient Wallet Address"}
+          {destinationType === "splitter"
+            ? chainFamily === "solana"
+              ? "Solana Splitter PDA Address"
+              : "EVM Splitter Contract Address"
+            : chainFamily === "solana"
+              ? "Solana Recipient Wallet Address"
+              : "EVM Recipient Wallet Address"}
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="0x..."
+            placeholder={chainFamily === "solana" ? "Base58 public key..." : "0x..."}
             required
             style={{ display: "block", width: "100%", marginTop: 4 }}
           />
         </label>
 
         <label>
-          Payout Token (USDC)
+          {chainFamily === "solana" ? "SPL USDC Mint" : "ERC20 USDC Contract"}
           <input
             value={tokenAddress}
             onChange={(e) => setTokenAddress(e.target.value)}
-            placeholder="0x..."
             style={{ display: "block", width: "100%", marginTop: 4 }}
           />
         </label>
 
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.25rem" }}>
           <button className="btn btn-primary" type="submit" disabled={busy}>
-            Save Payout Destination
+            Save USDC Destination
           </button>
           <button className="btn btn-secondary" type="button" onClick={connectWallet} disabled={busy}>
-            {walletAddress ? `Wallet: ${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}` : "Connect Wallet"}
+            {walletAddress
+              ? `Wallet: ${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}`
+              : chainFamily === "solana"
+                ? "Connect Solana Wallet"
+                : "Connect EVM Wallet"}
           </button>
         </div>
       </form>
@@ -226,13 +367,15 @@ export function SplitterClaimPanel({ channelId }) {
       {destinationType === "splitter" ? (
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.85rem", alignItems: "center" }}>
           <button className="btn btn-secondary" type="button" onClick={checkClaimable} disabled={busy}>
-            Check On-Chain Allotment
+            {chainFamily === "solana" ? "Check Solana USDC Vault" : "Check EVM USDC Allotment"}
           </button>
-          <button className="btn btn-primary" type="button" onClick={withdrawOnChain} disabled={busy}>
-            Withdraw Available USDC
-          </button>
+          {chainFamily === "evm" ? (
+            <button className="btn btn-primary" type="button" onClick={withdrawEvmOnChain} disabled={busy}>
+              Withdraw Available USDC
+            </button>
+          ) : null}
           {availableMicros !== null ? (
-            <span style={{ fontWeight: 600 }}>Claimable: {formatUsdc(availableMicros)}</span>
+            <span style={{ fontWeight: 600 }}>Balance: {formatUsdc(availableMicros)}</span>
           ) : null}
         </div>
       ) : null}
