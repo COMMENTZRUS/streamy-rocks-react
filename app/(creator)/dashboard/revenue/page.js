@@ -1,5 +1,6 @@
 import { getSession } from "../../../../lib/auth/session";
 import { getRevenueForChannel, getSessionChannel, listPayouts } from "../../../../lib/db/repositories";
+import { SplitterClaimPanel } from "../../../../components/SplitterClaimPanel";
 
 function microsToUsd(micros) {
   return `$${(Number(micros || 0) / 1_000_000).toFixed(2)}`;
@@ -86,6 +87,7 @@ export default async function DashboardRevenuePage() {
           </ul>
         )}
       </div>
+      <SplitterClaimPanel channelId={profile.channel.id} />
     </section>
   );
 }
