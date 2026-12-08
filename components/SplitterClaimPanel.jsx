@@ -23,6 +23,9 @@ export function SplitterClaimPanel({ channelId }) {
   const [destinationType, setDestinationType] = useState("splitter");
   const [address, setAddress] = useState("");
   const [tokenAddress, setTokenAddress] = useState(SOLANA_NETWORK_CONFIG.devnet.usdcMint);
+  const [panoramaSplitPoolId, setPanoramaSplitPoolId] = useState("");
+  const [epochIndex, setEpochIndex] = useState("1");
+  const [merkleProof, setMerkleProof] = useState(null);
   const [walletAddress, setWalletAddress] = useState("");
   const [availableMicros, setAvailableMicros] = useState(null);
   const [statusMsg, setStatusMsg] = useState("");
@@ -39,6 +42,7 @@ export function SplitterClaimPanel({ channelId }) {
         setChainFamily(fam);
         setDestinationType(d.destinationType || "splitter");
         setAddress(d.address || "");
+        setPanoramaSplitPoolId(d.panoramaSplitPoolId || "");
         if (fam === "solana") {
           const net = d.network === "mainnet-beta" ? "mainnet-beta" : "devnet";
           setSolanaNetwork(net);
@@ -81,6 +85,8 @@ export function SplitterClaimPanel({ channelId }) {
               destinationType,
               address,
               tokenAddress,
+              panoramaSplitPoolId: panoramaSplitPoolId.trim(),
+              splitterProgramId: SOLANA_NETWORK_CONFIG[solanaNetwork]?.panoramaSplitterProgramId || "",
             }
           : {
               channelId,
@@ -245,6 +251,36 @@ export function SplitterClaimPanel({ channelId }) {
     }
   }
 
+  async function fetchPanoramaMerkleProof() {
+    const targetWallet = walletAddress || address;
+    if (!panoramaSplitPoolId.trim() || !isValidSolanaAddress(targetWallet)) {
+      setStatusMsg("Enter a Panorama streamy_video Pool ID and connect/enter a Solana wallet first.");
+      return;
+    }
+    setBusy(true);
+    setStatusMsg("");
+    setMerkleProof(null);
+    try {
+      const qs = new URLSearchParams({
+        poolId: panoramaSplitPoolId.trim(),
+        epochIndex: String(Math.max(1, parseInt(epochIndex || "1", 10) || 1)),
+        wallet: targetWallet.trim(),
+      });
+      const res = await fetch(`/api/revenue/panorama-splits?${qs.toString()}`);
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        setStatusMsg(json?.error || "Could not fetch Panorama Merkle proof.");
+      } else {
+        setMerkleProof(json.proof);
+        setStatusMsg(`Loaded Panorama streamy_video Merkle proof for epoch #${json.proof?.epochIndex || epochIndex}.`);
+      }
+    } catch (err) {
+      setStatusMsg(err?.message || "Failed to fetch Panorama Merkle proof.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div style={{ marginTop: "1.5rem", paddingTop: "1.25rem", borderTop: "1px solid rgba(255,255,255,0.12)" }}>
       <h4 style={{ marginTop: 0 }}>Dual-Chain USDC Payout Destination &amp; Splitter Claim</h4>
@@ -313,7 +349,7 @@ export function SplitterClaimPanel({ channelId }) {
           >
             <option value="splitter">
               {chainFamily === "solana"
-                ? "Collaborator MultiSplitter PDA (streamy_usdc_splitter)"
+                ? "Panorama Audited Splitter / streamy_video Pool (Solana)"
                 : "Collaborator MultiSplitter (StreamyAdminSplitter)"}
             </option>
             <option value="wallet">
@@ -350,6 +386,24 @@ export function SplitterClaimPanel({ channelId }) {
           />
         </label>
 
+        {chainFamily === "solana" ? (
+          <>
+            <p style={{ margin: 0, fontSize: "0.82rem", opacity: 0.8 }}>
+              Audited Panorama Splitter Program (<code>{solanaNetwork}</code>):{" "}
+              <code>{SOLANA_NETWORK_CONFIG[solanaNetwork]?.panoramaSplitterProgramId}</code>
+            </p>
+            <label>
+              Panorama <code>streamy_video</code> Pool ID (optional — for Collaborator &amp; Clipper Merkle splits)
+              <input
+                value={panoramaSplitPoolId}
+                onChange={(e) => setPanoramaSplitPoolId(e.target.value)}
+                placeholder="pool_..."
+                style={{ display: "block", width: "100%", marginTop: 4 }}
+              />
+            </label>
+          </>
+        ) : null}
+
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.25rem" }}>
           <button className="btn btn-primary" type="submit" disabled={busy}>
             Save USDC Destination
@@ -369,6 +423,21 @@ export function SplitterClaimPanel({ channelId }) {
           <button className="btn btn-secondary" type="button" onClick={checkClaimable} disabled={busy}>
             {chainFamily === "solana" ? "Check Solana USDC Vault" : "Check EVM USDC Allotment"}
           </button>
+          {chainFamily === "solana" && panoramaSplitPoolId.trim() ? (
+            <>
+              <input
+                type="number"
+                min="1"
+                value={epochIndex}
+                onChange={(e) => setEpochIndex(e.target.value)}
+                style={{ width: 76 }}
+                aria-label="Panorama Epoch Index"
+              />
+              <button className="btn btn-primary" type="button" onClick={fetchPanoramaMerkleProof} disabled={busy}>
+                Fetch Panorama Merkle Proof
+              </button>
+            </>
+          ) : null}
           {chainFamily === "evm" ? (
             <button className="btn btn-primary" type="button" onClick={withdrawEvmOnChain} disabled={busy}>
               Withdraw Available USDC
@@ -378,6 +447,12 @@ export function SplitterClaimPanel({ channelId }) {
             <span style={{ fontWeight: 600 }}>Balance: {formatUsdc(availableMicros)}</span>
           ) : null}
         </div>
+      ) : null}
+
+      {merkleProof ? (
+        <pre style={{ marginTop: "0.75rem", fontSize: "0.8rem", overflowX: "auto", padding: "0.65rem", background: "rgba(0,0,0,0.28)", borderRadius: 6 }}>
+          {JSON.stringify(merkleProof, null, 2)}
+        </pre>
       ) : null}
 
       {statusMsg ? <p style={{ marginTop: "0.75rem", fontSize: "0.9rem" }}>{statusMsg}</p> : null}

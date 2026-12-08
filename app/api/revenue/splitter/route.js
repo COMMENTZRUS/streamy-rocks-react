@@ -20,6 +20,8 @@ const destinationSchema = z
     address: z.string().min(32).max(64),
     chainId: z.coerce.number().int().positive().nullable().optional().default(null),
     tokenAddress: z.string().max(64).optional().default(""),
+    panoramaSplitPoolId: z.string().max(128).optional().default(""),
+    splitterProgramId: z.string().max(64).optional().default(""),
     collaborators: z
       .array(
         z.object({
@@ -134,6 +136,8 @@ export async function POST(req) {
       address: data.address.trim(),
       chainId: null,
       tokenAddress: data.tokenAddress || solCfg.usdcMint,
+      panoramaSplitPoolId: data.panoramaSplitPoolId ? data.panoramaSplitPoolId.trim() : null,
+      splitterProgramId: data.splitterProgramId ? data.splitterProgramId.trim() : solCfg.panoramaSplitterProgramId,
       collaborators: data.collaborators,
       updatedAt: new Date().toISOString(),
     };
@@ -149,6 +153,8 @@ export async function POST(req) {
       address: data.address.trim(),
       chainId: evmChainId,
       tokenAddress: data.tokenAddress || evmCfg.usdcAddress,
+      panoramaSplitPoolId: null,
+      splitterProgramId: null,
       collaborators: data.collaborators,
       updatedAt: new Date().toISOString(),
     };
@@ -173,6 +179,8 @@ export async function POST(req) {
           address: record.address,
           chainId: record.chainId,
           tokenAddress: record.tokenAddress,
+          panoramaSplitPoolId: record.panoramaSplitPoolId,
+          splitterProgramId: record.splitterProgramId,
           collaborators: record.collaborators,
         }),
       });
