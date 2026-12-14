@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSession } from "../../../lib/auth/session";
 import { getSessionChannel } from "../../../lib/db/repositories";
 import { isClaimableSolanaWallet } from "../../../lib/revenue/splitter";
+import { getPanoramaApiBaseUrl } from "../../../lib/config/panorama";
 
 const SEEDED_RFVS = [
   {
@@ -29,7 +30,7 @@ const submissionSchema = z.object({
 
 function getPanoramaConfig() {
   return {
-    baseUrl: String(process.env.PANORAMA_MARKET_API_URL || "").trim().replace(/\/+$/, ""),
+    baseUrl: getPanoramaApiBaseUrl(),
     token: String(process.env.PANORAMA_SERVICE_TOKEN || "").trim(),
   };
 }
