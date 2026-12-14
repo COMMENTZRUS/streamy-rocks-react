@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSession } from "../../../../lib/auth/session";
 import { getSessionChannel } from "../../../../lib/db/repositories";
 import { isClaimableSolanaWallet } from "../../../../lib/revenue/splitter";
+import { getPanoramaApiBaseUrl } from "../../../../lib/config/panorama";
 
 const computeEpochSchema = z.object({
   channelId: z.string().min(1).max(128).optional(),
@@ -36,7 +37,7 @@ function getServiceConfig() {
   return {
     payoutsUrl: String(process.env.STREAMY_PAYOUTS_API_URL || "").trim().replace(/\/+$/, ""),
     serviceKey: String(process.env.STREAMY_SERVICE_API_KEY || "").trim(),
-    panoramaUrl: String(process.env.PANORAMA_MARKET_API_URL || "").trim().replace(/\/+$/, ""),
+    panoramaUrl: getPanoramaApiBaseUrl(),
     panoramaToken: String(process.env.PANORAMA_SERVICE_TOKEN || "").trim(),
   };
 }
@@ -57,7 +58,7 @@ export async function GET(req) {
   const { panoramaUrl, panoramaToken } = getServiceConfig();
   if (!panoramaUrl) {
     return NextResponse.json(
-      { ok: false, error: "PANORAMA_MARKET_API_URL is not configured on this server" },
+      { ok: false, error: "PANORAMA_API_BASE_URL is not configured on this server" },
       { status: 503 }
     );
   }

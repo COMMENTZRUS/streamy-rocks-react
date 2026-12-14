@@ -1,5 +1,23 @@
+/**
+ * @deprecated Fragile sibling-directory contract copy from `../streamy-os`.
+ * Slated for replacement by versioned `@ftdp/sdk` and `@commentzrus/protocol-sdk` packages.
+ */
+/**
+ * @deprecated Fragile sibling-directory contract copy (`../streamy-os/contracts/ecosystem/v1`).
+ * Scheduled for replacement by published `@ftdp/sdk` and `@commentzrus/protocol-sdk` packages
+ * once Layer 0/1 SDK publishing is live.
+ */
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+
+console.warn(
+  "[DEPRECATION] scripts/sync-streamy-contracts.mjs copies schemas from a sibling ../streamy-os checkout. " +
+    "Replace with @ftdp/sdk + @commentzrus/protocol-sdk when published."
+);
+
+console.warn(
+  "[DEPRECATED] scripts/sync-streamy-contracts.mjs copies schemas from a sibling streamy-os checkout. Migrate to @ftdp/sdk + @commentzrus/protocol-sdk.",
+);
 
 const repoRoot = resolve(process.cwd());
 const sourceRoot = resolve(
