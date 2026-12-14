@@ -124,7 +124,7 @@ export function SplitterClaimPanel({ channelId }) {
     if (chainFamily === "solana") {
       const provider = typeof window !== "undefined" ? window.solana || window.phantom?.solana : null;
       if (!provider) {
-        setStatusMsg("No Solana wallet detected. Connect Phantom/Backpack or use a Privy Solana wallet.");
+        setStatusMsg("No Solana wallet detected. Connect Phantom/Backpack or use your embedded Streamy wallet.");
         return;
       }
       try {
@@ -141,7 +141,7 @@ export function SplitterClaimPanel({ channelId }) {
     }
 
     if (typeof window === "undefined" || !window.ethereum) {
-      setStatusMsg("No EVM wallet detected. Connect MetaMask/Coinbase Wallet or use a Privy EVM wallet.");
+      setStatusMsg("No EVM wallet detected. Connect MetaMask/Coinbase Wallet or use your embedded Streamy wallet.");
       return;
     }
     try {
@@ -227,7 +227,7 @@ export function SplitterClaimPanel({ channelId }) {
 
   async function withdrawEvmOnChain() {
     if (typeof window === "undefined" || !window.ethereum) {
-      setStatusMsg("Connect an EVM wallet (or Privy embedded wallet) to withdraw USDC.");
+      setStatusMsg("Connect an EVM wallet (or your embedded Streamy wallet) to withdraw USDC.");
       return;
     }
     if (!isValidEvmAddress(address) || !isValidEvmAddress(walletAddress)) {
@@ -354,8 +354,8 @@ export function SplitterClaimPanel({ channelId }) {
             </option>
             <option value="wallet">
               {chainFamily === "solana"
-                ? "Solo Solana Wallet (Phantom / Squads / Privy)"
-                : "Solo EVM Wallet (EOA / Safe / Privy)"}
+                ? "Solo Solana Wallet (Phantom / Squads / Embedded)"
+                : "Solo EVM Wallet (EOA / Safe / Embedded)"}
             </option>
           </select>
         </label>

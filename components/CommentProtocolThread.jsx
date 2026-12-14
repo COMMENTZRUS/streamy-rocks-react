@@ -48,7 +48,7 @@ export function CommentProtocolThread({ videoId, domain = DEFAULT_DOMAIN, theme 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.75rem", flexWrap: "wrap" }}>
         <h3 style={{ marginTop: 0, marginBottom: "0.35rem" }}>Community Discussion</h3>
         <span style={{ fontSize: "0.82rem", opacity: 0.78 }}>
-          Powered by Comment Protocol · Solana Memo Merkle Anchored
+          Powered by Comment Protocol · USDC Tip Jar · Page Prize Pools · Solana Memo Anchored
         </span>
       </div>
       <div ref={containerRef} />

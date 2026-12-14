@@ -57,7 +57,7 @@ function PrivyLoginButton() {
 
   return (
     <button className="btn btn-primary" onClick={run} disabled={loading}>
-      {loading ? "Connecting..." : "Login with Privy"}
+      {loading ? "Signing in..." : "Sign In"}
     </button>
   );
 }

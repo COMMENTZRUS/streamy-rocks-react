@@ -15,7 +15,7 @@ export default function LoginPage() {
         </div>
         {!summary.appIdConfigured && (
           <p style={{ marginTop: "1rem", opacity: 0.85 }}>
-            Privy is not configured (`NEXT_PUBLIC_PRIVY_APP_ID` missing). Demo login is enabled.
+            Live sign-in is not configured in this preview environment. Demo sign-in is enabled.
           </p>
         )}
       </section>

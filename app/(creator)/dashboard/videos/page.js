@@ -2,6 +2,7 @@ import { getSession } from "../../../../lib/auth/session";
 import { getSessionChannel, getChannelBySlug } from "../../../../lib/db/repositories";
 import { VideosUploadForm } from "../../../../components/VideosUploadForm";
 import { ManualVideoPublishForm } from "../../../../components/ManualVideoPublishForm";
+import { PanoramaRfvBoard } from "../../../../components/PanoramaRfvBoard";
 
 export default async function DashboardVideosPage() {
   const session = await getSession();
@@ -36,6 +37,8 @@ export default async function DashboardVideosPage() {
           <p>No videos yet.</p>
         )}
       </div>
+
+      <PanoramaRfvBoard channelSlug={profile.channel.slug} />
     </section>
   );
 }
