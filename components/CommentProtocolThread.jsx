@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 const DEFAULT_EMBED_ORIGIN =
   process.env.NEXT_PUBLIC_COMMENT_PROTOCOL_ORIGIN || "https://www.commentprotocol.com";
 const DEFAULT_DOMAIN =
-  process.env.NEXT_PUBLIC_COMMENT_PROTOCOL_DOMAIN || "streamytv.xyz";
+  process.env.NEXT_PUBLIC_COMMENT_PROTOCOL_DOMAIN || "streamy.rocks";
 
 /**
  * Mounts Comment Protocol's consolidated embed.js loader scoped per video URL (`data-url="auto"`).

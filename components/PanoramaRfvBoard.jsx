@@ -102,7 +102,7 @@ export function PanoramaRfvBoard({ channelSlug }) {
             <input
               value={videoUrl}
               onChange={(e) => setVideoUrl(e.target.value)}
-              placeholder="https://streamytv.xyz/watch/..."
+              placeholder="https://streamy.rocks/watch/..."
               required
               style={{ display: "block", width: "100%", marginTop: 4 }}
             />
