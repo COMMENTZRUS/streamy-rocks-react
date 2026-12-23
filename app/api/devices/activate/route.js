@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "../../../../lib/auth/session";
 import { getSessionChannel } from "../../../../lib/db/repositories";
+import { enforceRateLimit } from "../../../../lib/rateLimit";
 
 const localDevices = globalThis.__streamyPairedDevices || new Map();
 globalThis.__streamyPairedDevices = localDevices;
@@ -33,6 +34,9 @@ export async function GET() {
 }
 
 export async function POST(req) {
+  const rl = await enforceRateLimit(req, { route: "devices_activate", limit: 20, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const session = await getSession();
   const profile = await getSessionChannel(session?.privyUserId);
   const userId = profile.channel.ownerUserId || profile.channel.id;

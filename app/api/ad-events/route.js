@@ -3,7 +3,7 @@ import { z } from "zod";
 import { PanoramaAdProvider } from "../../../lib/ads/panorama";
 import { recordAdEvent } from "../../../lib/db/repositories";
 import { validatePlaybackEvent } from "../../../src/lib/streamyContracts";
-import { checkRateLimit } from "../../../lib/security/rateLimit";
+import { enforceRateLimit } from "../../../lib/rateLimit";
 
 const schema = z.object({
   videoId: z.string().min(1),
@@ -14,11 +14,10 @@ const schema = z.object({
 });
 
 export async function POST(req) {
+  const rl = await enforceRateLimit(req, { route: "ad_events", limit: 120, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+  const ip = rl.ip;
   const payload = schema.parse(await req.json());
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!checkRateLimit(`ad_events:${ip}`, 120, 60_000)) {
-    return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
-  }
   const idempotencyKey = req.headers.get("x-idempotency-key") || null;
   if (Number(payload.revenueMicros || 0) > 5_000_000) {
     return NextResponse.json({ error: "Revenue exceeds safety threshold." }, { status: 400 });

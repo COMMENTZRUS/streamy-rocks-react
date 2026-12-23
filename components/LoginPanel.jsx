@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { usePrivy } from "@privy-io/react-auth";
+import { useCallback, useState } from "react";
+import { useLogin, usePrivy } from "@privy-io/react-auth";
 
 async function createServerSession(payload) {
   const res = await fetch("/api/auth/session", {
@@ -10,55 +10,108 @@ async function createServerSession(payload) {
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    throw new Error("Failed to create session");
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data?.error || "Failed to create session");
   }
+}
+
+function extractPrimaryWalletAddress(user) {
+  if (user?.wallet?.address) return user.wallet.address;
+  const linked = Array.isArray(user?.linkedAccounts) ? user.linkedAccounts : [];
+  const solanaWallet = linked.find(
+    (acc) => acc?.type === "wallet" && acc?.chainType === "solana" && acc?.address,
+  );
+  if (solanaWallet?.address) return solanaWallet.address;
+  const anyWallet = linked.find((acc) => acc?.type === "wallet" && acc?.address);
+  return anyWallet?.address ?? "";
 }
 
 function DemoLoginButton() {
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const run = async () => {
     setLoading(true);
-    await createServerSession({
-      privyUserId: `demo_${crypto.randomUUID()}`,
-      email: "",
-      wallet: "",
-    });
-    window.location.href = "/dashboard";
+    setError("");
+    try {
+      await createServerSession({
+        privyUserId: `demo_${crypto.randomUUID()}`,
+        email: "",
+        wallet: "",
+      });
+      window.location.href = "/dashboard";
+    } catch (err) {
+      setError(err?.message || "Failed to sign in.");
+      setLoading(false);
+    }
   };
   return (
-    <button className="btn btn-primary" onClick={run} disabled={loading}>
-      {loading ? "Signing in..." : "Continue in Demo Mode"}
-    </button>
+    <div>
+      <button className="btn btn-primary" onClick={run} disabled={loading}>
+        {loading ? "Signing in..." : "Continue in Demo Mode"}
+      </button>
+      {error ? <p style={{ marginTop: "0.75rem", color: "#fca5a5" }}>{error}</p> : null}
+    </div>
   );
 }
 
 function PrivyLoginButton() {
-  const { login, authenticated, user, getAccessToken } = usePrivy();
+  const { ready, authenticated, user, getAccessToken } = usePrivy();
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const completeSession = useCallback(
+    async (currentUser) => {
+      if (!currentUser?.id) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const accessToken = (await getAccessToken?.()) || "";
+        await createServerSession({
+          privyUserId: currentUser.id,
+          email: currentUser.email?.address ?? "",
+          wallet: extractPrimaryWalletAddress(currentUser),
+          accessToken,
+        });
+        window.location.href = "/dashboard";
+      } catch (err) {
+        setError(err?.message || "Failed to establish creator session.");
+        setLoading(false);
+      }
+    },
+    [getAccessToken],
+  );
+
+  const { login } = useLogin({
+    onComplete: ({ user: loggedInUser }) => {
+      void completeSession(loggedInUser);
+    },
+    onError: (code) => {
+      setLoading(false);
+      if (code && code !== "exited_auth_flow") {
+        setError("Sign-in did not complete. Please try again.");
+      }
+    },
+  });
 
   const run = async () => {
+    if (!ready) return;
     setLoading(true);
-    if (!authenticated) {
-      await login();
+    setError("");
+    if (authenticated && user?.id) {
+      await completeSession(user);
+      return;
     }
-    const current = user;
-    if (current?.id) {
-      const accessToken = (await getAccessToken?.()) || "";
-      await createServerSession({
-        privyUserId: current.id,
-        email: current.email?.address ?? "",
-        wallet: current.wallet?.address ?? "",
-        accessToken,
-      });
-      window.location.href = "/dashboard";
-    }
-    setLoading(false);
+    login();
   };
 
   return (
-    <button className="btn btn-primary" onClick={run} disabled={loading}>
-      {loading ? "Signing in..." : "Sign In"}
-    </button>
+    <div>
+      <button className="btn btn-primary" onClick={run} disabled={!ready || loading}>
+        {loading ? "Signing in..." : "Sign In"}
+      </button>
+      {error ? <p style={{ marginTop: "0.75rem", color: "#fca5a5" }}>{error}</p> : null}
+    </div>
   );
 }
 

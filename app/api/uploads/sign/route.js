@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { getSession } from "../../../../lib/auth/session";
-import { checkRateLimit } from "../../../../lib/security/rateLimit";
+import { enforceRateLimit } from "../../../../lib/rateLimit";
 
 const ALLOWED_EXT = /\.(mp4|webm|mov|mkv)$/i;
 
@@ -12,10 +12,8 @@ function maxBytes() {
 }
 
 export async function POST(req) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!checkRateLimit(`upload_sign:${ip}`, 30, 60_000)) {
-    return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
-  }
+  const rl = await enforceRateLimit(req, { route: "upload_sign", limit: 30, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
 
   const session = await getSession();
   if (!session?.privyUserId) {

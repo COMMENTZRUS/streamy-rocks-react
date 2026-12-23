@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "../../../lib/auth/session";
 import { createContentReport } from "../../../lib/db/repositories";
-import { checkRateLimit } from "../../../lib/security/rateLimit";
+import { enforceRateLimit } from "../../../lib/rateLimit";
 
 const schema = z.object({
   targetType: z.enum(["video", "channel", "user"]),
@@ -12,10 +12,8 @@ const schema = z.object({
 });
 
 export async function POST(req) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!checkRateLimit(`report:${ip}`, 20, 60_000)) {
-    return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
-  }
+  const rl = await enforceRateLimit(req, { route: "report", limit: 20, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
   const body = schema.parse(await req.json());
   const session = await getSession();
   const report = await createContentReport({

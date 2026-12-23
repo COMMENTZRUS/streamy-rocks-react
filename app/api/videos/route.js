@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createVideo, getChannelBySlug } from "../../../lib/db/repositories";
 import { getSession } from "../../../lib/auth/session";
-import { checkRateLimit } from "../../../lib/security/rateLimit";
+import { enforceRateLimit } from "../../../lib/rateLimit";
 
 async function parsePostBody(req) {
   const ct = req.headers.get("content-type") || "";
@@ -26,10 +26,8 @@ async function parsePostBody(req) {
 }
 
 export async function POST(req) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!checkRateLimit(`videos_post:${ip}`, 40, 60_000)) {
-    return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
-  }
+  const rl = await enforceRateLimit(req, { route: "videos_post", limit: 40, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
 
   const session = await getSession();
   if (!session?.channelId) {

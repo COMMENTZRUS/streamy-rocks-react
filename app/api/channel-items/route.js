@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "../../../lib/auth/session";
 import { addVideoToChannel, getSessionChannel, getVideoById } from "../../../lib/db/repositories";
-import { checkRateLimit } from "../../../lib/security/rateLimit";
+import { enforceRateLimit } from "../../../lib/rateLimit";
 
 const schema = z.object({
   videoId: z.string().min(1),
@@ -10,10 +10,8 @@ const schema = z.object({
 });
 
 export async function POST(req) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!checkRateLimit(`channel_items:${ip}`, 90, 60_000)) {
-    return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
-  }
+  const rl = await enforceRateLimit(req, { route: "channel_items", limit: 90, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
   const session = await getSession();
   if (!session?.privyUserId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

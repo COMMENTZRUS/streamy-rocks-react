@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createSession } from "../../../../lib/auth/session";
 import { ensureUserAndChannel } from "../../../../lib/db/repositories";
 import { verifyPrivyAccessToken } from "../../../../lib/auth/privy";
+import { enforceRateLimit } from "../../../../lib/rateLimit";
 
 const schema = z.object({
   privyUserId: z.string().min(3),
@@ -12,6 +13,9 @@ const schema = z.object({
 });
 
 export async function POST(req) {
+  const rl = await enforceRateLimit(req, { route: "auth_session", limit: 30, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const payload = schema.parse(await req.json());
   const strict = process.env.REQUIRE_PRIVY_SERVER_VERIFICATION === "true";
   const claims = await verifyPrivyAccessToken(payload.accessToken);
@@ -21,7 +25,8 @@ export async function POST(req) {
       { status: 401 },
     );
   }
-  if (claims?.sub && claims.sub !== payload.privyUserId) {
+  const verifiedSubject = claims?.userId || claims?.sub;
+  if (verifiedSubject && verifiedSubject !== payload.privyUserId) {
     return NextResponse.json({ error: "Token subject mismatch." }, { status: 401 });
   }
   const profile = await ensureUserAndChannel(payload);

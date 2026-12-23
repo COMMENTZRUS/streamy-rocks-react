@@ -7,6 +7,7 @@ import {
   SOLANA_NETWORK_CONFIG,
   isValidAddressForFamily,
 } from "../../../../lib/revenue/splitter";
+import { enforceRateLimit } from "../../../../lib/rateLimit";
 
 const localDestinations = globalThis.__streamySplitterDestinations || new Map();
 globalThis.__streamySplitterDestinations = localDestinations;
@@ -106,6 +107,9 @@ export async function GET(req) {
 }
 
 export async function POST(req) {
+  const rl = await enforceRateLimit(req, { route: "revenue_splitter", limit: 30, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const session = await getSession();
   const profile = await getSessionChannel(session?.privyUserId);
   const body = await req.json();

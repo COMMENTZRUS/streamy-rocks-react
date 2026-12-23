@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "../../../../lib/auth/session";
 import { getSessionChannel } from "../../../../lib/db/repositories";
+import { enforceRateLimit } from "../../../../lib/rateLimit";
 
 const castSchema = z.object({
   deviceId: z.string().trim().min(3).max(128),
@@ -20,6 +21,9 @@ function getGraphConfig() {
 }
 
 export async function POST(req) {
+  const rl = await enforceRateLimit(req, { route: "devices_cast", limit: 60, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const session = await getSession();
   const profile = await getSessionChannel(session?.privyUserId);
   const requestedBy = profile.channel.ownerUserId || profile.channel.id;

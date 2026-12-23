@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { PanoramaAdProvider } from "../../../../lib/ads/panorama";
 import { settleChannelRevenue } from "../../../../lib/db/repositories";
+import { enforceRateLimit } from "../../../../lib/rateLimit";
 
 export async function POST(req) {
+  const rl = await enforceRateLimit(req, { route: "revenue_reconcile", limit: 20, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const contentType = req.headers.get("content-type") || "";
   let channelId = "";
   if (contentType.includes("application/json")) {

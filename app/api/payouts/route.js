@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createPayoutRequest, listPayouts, updatePayoutStatus } from "../../../lib/db/repositories";
+import { enforceRateLimit } from "../../../lib/rateLimit";
 
 const schema = z.object({
   action: z.enum(["create", "execute", "mark_failed"]).optional().default("create"),
@@ -12,6 +13,9 @@ const schema = z.object({
 });
 
 export async function POST(req) {
+  const rl = await enforceRateLimit(req, { route: "payouts", limit: 30, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const contentType = req.headers.get("content-type") || "";
   let payload;
   if (contentType.includes("application/json")) {

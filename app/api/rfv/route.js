@@ -4,6 +4,7 @@ import { getSession } from "../../../lib/auth/session";
 import { getSessionChannel } from "../../../lib/db/repositories";
 import { isClaimableSolanaWallet } from "../../../lib/revenue/splitter";
 import { getPanoramaApiBaseUrl } from "../../../lib/config/panorama";
+import { enforceRateLimit } from "../../../lib/rateLimit";
 
 const SEEDED_RFVS = [
   {
@@ -59,6 +60,9 @@ export async function GET() {
 }
 
 export async function POST(req) {
+  const rl = await enforceRateLimit(req, { route: "rfv_submit", limit: 20, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const session = await getSession();
   const profile = await getSessionChannel(session?.privyUserId);
   const body = await req.json();

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { PanoramaAdProvider } from "../../../../lib/ads/panorama";
-import { checkRateLimit } from "../../../../lib/security/rateLimit";
+import { enforceRateLimit } from "../../../../lib/rateLimit";
 
 const schema = z.object({
   videoId: z.string().min(1),
@@ -9,10 +9,8 @@ const schema = z.object({
 });
 
 export async function POST(req) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!checkRateLimit(`ad_slot:${ip}`, 60, 60_000)) {
-    return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
-  }
+  const rl = await enforceRateLimit(req, { route: "ad_slot", limit: 60, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
   const payload = schema.parse(await req.json());
   const provider = new PanoramaAdProvider();
   const slot = await provider.requestAdSlot({
