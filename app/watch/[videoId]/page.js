@@ -6,8 +6,9 @@ import { getVideoById } from "../../../lib/db/repositories";
 import { getPlaybackSrc } from "../../../lib/video/playback";
 
 export default async function WatchPage({ params }) {
-  const data = await getVideoById(params.videoId);
-  if (!data) notFound();
+  const { videoId } = await params;
+  const data = await getVideoById(videoId);
+  if (!data || !data.channel || data.channel.status !== "active") notFound();
 
   const src = getPlaybackSrc(data.video);
 

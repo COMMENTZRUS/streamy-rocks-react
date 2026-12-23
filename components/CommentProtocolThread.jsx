@@ -15,6 +15,9 @@ const DEFAULT_EMBED_ORIGIN =
   ) || FALLBACK_EMBED_ORIGIN;
 const DEFAULT_DOMAIN =
   process.env.NEXT_PUBLIC_COMMENT_PROTOCOL_DOMAIN || "streamy.rocks";
+const EMBED_SRI_INTEGRITY = String(
+  process.env.NEXT_PUBLIC_COMMENT_PROTOCOL_EMBED_SRI || "",
+).trim();
 
 function buildCanonicalThreadUrl(videoId, domain) {
   if (typeof window !== "undefined" && window.location?.href) {
@@ -35,8 +38,8 @@ function buildCanonicalThreadUrl(videoId, domain) {
 
 /**
  * Mounts Comment Protocol's consolidated embed.js loader with SDK-validated origin,
- * canonical target URL normalization, and `@commentzrus/protocol-sdk/browser` target hash derivation.
- * Comments are batch-anchored to Solana via Memo Merkle commits and support DNS-verified domain sponsors.
+ * canonical target URL normalization, optional SRI enforcement, and `@commentzrus/protocol-sdk/browser`
+ * target hash derivation. Comments are batch-anchored to Solana via Memo Merkle commits.
  */
 export function CommentProtocolThread({ videoId, domain = DEFAULT_DOMAIN, theme = "dark" }) {
   const containerRef = useRef(null);
@@ -47,7 +50,12 @@ export function CommentProtocolThread({ videoId, domain = DEFAULT_DOMAIN, theme 
     if (!container) return undefined;
 
     let cancelled = false;
-    container.innerHTML = "";
+    container.replaceChildren();
+
+    const safeOrigin =
+      validateCustomIndexerOrigin(DEFAULT_EMBED_ORIGIN, {
+        allowDevLocalhost: process.env.NODE_ENV !== "production",
+      }) || FALLBACK_EMBED_ORIGIN;
 
     const mountId = `streamy-cp-mount-${String(videoId || "video").replace(/[^a-zA-Z0-9_-]/g, "")}`;
     const mountEl = document.createElement("div");
@@ -56,9 +64,14 @@ export function CommentProtocolThread({ videoId, domain = DEFAULT_DOMAIN, theme 
 
     const canonicalUrl = buildCanonicalThreadUrl(videoId, domain);
     const script = document.createElement("script");
-    script.src = `${DEFAULT_EMBED_ORIGIN.replace(/\/+$/, "")}/embed.js`;
+    script.src = `${safeOrigin.replace(/\/+$/, "")}/embed.js`;
     script.async = true;
-    script.setAttribute("data-domain", domain);
+    script.crossOrigin = "anonymous";
+    script.referrerPolicy = "strict-origin-when-cross-origin";
+    if (EMBED_SRI_INTEGRITY && /^sha(256|384|512)-[A-Za-z0-9+/=]+$/.test(EMBED_SRI_INTEGRITY)) {
+      script.integrity = EMBED_SRI_INTEGRITY;
+    }
+    script.setAttribute("data-domain", String(domain || DEFAULT_DOMAIN).slice(0, 128));
     script.setAttribute("data-url", canonicalUrl || "auto");
     script.setAttribute("data-theme", theme === "light" ? "light" : "dark");
     script.setAttribute("data-auto-resize", "true");
@@ -78,7 +91,7 @@ export function CommentProtocolThread({ videoId, domain = DEFAULT_DOMAIN, theme 
 
     return () => {
       cancelled = true;
-      container.innerHTML = "";
+      container.replaceChildren();
     };
   }, [videoId, domain, theme]);
 

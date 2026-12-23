@@ -7,7 +7,7 @@ export function WatchPlayer({ videoId, channelId, title, src }) {
   const [status, setStatus] = useState("");
   const [slotInfo, setSlotInfo] = useState(null);
 
-  const hit = async (eventType, revenueMicros) => {
+  const hit = async (eventType) => {
     await fetch("/api/ad-events", {
       method: "POST",
       headers: {
@@ -18,7 +18,6 @@ export function WatchPlayer({ videoId, channelId, title, src }) {
         videoId,
         channelId,
         eventType,
-        revenueMicros,
         viewerSession: `viewer_${crypto.randomUUID()}`,
       }),
     });
@@ -38,7 +37,7 @@ export function WatchPlayer({ videoId, channelId, title, src }) {
         throw new Error(data.error || "Slot request failed");
       }
       setSlotInfo(data.slot || null);
-      await hit("impression", 150000);
+      await hit("impression");
       setAdState("served");
     } catch (e) {
       setAdState("idle");
@@ -47,7 +46,7 @@ export function WatchPlayer({ videoId, channelId, title, src }) {
   };
 
   const complete = async () => {
-    await hit("complete", 300000);
+    await hit("complete");
     setAdState("completed");
   };
 

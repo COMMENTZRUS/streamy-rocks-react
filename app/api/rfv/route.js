@@ -3,8 +3,9 @@ import { z } from "zod";
 import { getSession } from "../../../lib/auth/session";
 import { getSessionChannel } from "../../../lib/db/repositories";
 import { isClaimableSolanaWallet } from "../../../lib/revenue/splitter";
-import { getPanoramaApiBaseUrl } from "../../../lib/config/panorama";
+import { getPanoramaApiBaseUrl, getPanoramaServiceToken } from "../../../lib/config/panorama";
 import { enforceRateLimit } from "../../../lib/rateLimit";
+import { isSafePublicHttpsUrl } from "../../../lib/security/url";
 
 const SEEDED_RFVS = [
   {
@@ -22,21 +23,28 @@ const SEEDED_RFVS = [
 ];
 
 const submissionSchema = z.object({
-  rfvId: z.string().min(1).max(128),
-  creatorHandle: z.string().min(1).max(64),
-  videoUrl: z.string().url().refine((u) => u.startsWith("https://"), "videoUrl must use https://"),
-  pitchNote: z.string().max(500).optional().default(""),
-  payoutWallet: z.string().max(64).optional().default(""),
+  rfvId: z.string().trim().min(1).max(128),
+  creatorHandle: z.string().trim().min(1).max(64),
+  videoUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine((u) => isSafePublicHttpsUrl(u), "videoUrl must be a valid public https:// URL"),
+  pitchNote: z.string().trim().max(500).optional().default(""),
+  payoutWallet: z.string().trim().max(64).optional().default(""),
 });
 
 function getPanoramaConfig() {
   return {
     baseUrl: getPanoramaApiBaseUrl(),
-    token: String(process.env.PANORAMA_SERVICE_TOKEN || "").trim(),
+    token: getPanoramaServiceToken(),
   };
 }
 
-export async function GET() {
+export async function GET(req) {
+  const rl = await enforceRateLimit(req, { route: "rfv_list", limit: 60, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const { baseUrl, token } = getPanoramaConfig();
   if (baseUrl) {
     try {
@@ -64,39 +72,58 @@ export async function POST(req) {
   if (!rl.allowed) return rl.response;
 
   const session = await getSession();
-  const profile = await getSessionChannel(session?.privyUserId);
-  const body = await req.json();
-  const parsed = submissionSchema.safeParse(body);
+  if (!session?.privyUserId || !session?.channelId) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
+  const profile = await getSessionChannel(session.privyUserId);
+  if (!profile?.channel?.id) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
+  if (profile.channel.status !== "active") {
+    return NextResponse.json({ ok: false, error: "Channel is disabled" }, { status: 403 });
+  }
 
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid JSON payload" }, { status: 400 });
+  }
+
+  const parsed = submissionSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, error: parsed.error.issues[0]?.message || "Invalid RFV submission payload" },
-      { status: 400 }
+      { status: 400 },
     );
   }
   const data = parsed.data;
   if (data.payoutWallet && !isClaimableSolanaWallet(data.payoutWallet)) {
     return NextResponse.json(
       { ok: false, error: "payoutWallet must be a claimable Solana wallet address" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
   const { baseUrl, token } = getPanoramaConfig();
   if (!baseUrl) {
-    return NextResponse.json({
-      ok: true,
-      submission: {
-        id: `sub_preview_${Date.now()}`,
-        rfvId: data.rfvId,
-        creatorHandle: data.creatorHandle,
-        videoUrl: data.videoUrl,
-        pitchNote: data.pitchNote,
-        payoutWallet: data.payoutWallet || null,
-        status: "submitted",
+    return NextResponse.json(
+      {
+        ok: true,
+        submission: {
+          id: `sub_preview_${Date.now()}`,
+          rfvId: data.rfvId,
+          creatorHandle: data.creatorHandle,
+          creatorKey: profile.channel.id,
+          videoUrl: data.videoUrl,
+          pitchNote: data.pitchNote,
+          payoutWallet: data.payoutWallet || null,
+          status: "submitted",
+        },
+        source: "preview",
       },
-      source: "preview",
-    }, { status: 201 });
+      { status: 201 },
+    );
   }
 
   try {
@@ -113,19 +140,25 @@ export async function POST(req) {
           videoUrl: data.videoUrl,
           pitchNote: data.pitchNote,
           payoutWallet: data.payoutWallet || undefined,
-          creatorKey: profile?.channel?.id || session?.privyUserId || "streamy_creator",
+          creatorKey: profile.channel.id,
         }),
-      }
+      },
     );
     const json = await res.json();
     if (!res.ok) {
       return NextResponse.json(
         { ok: false, error: json?.error || "Panorama RFV submission failed" },
-        { status: res.status }
+        { status: res.status },
       );
     }
-    return NextResponse.json({ ok: true, submission: json?.data || json, source: "panorama-market-api" }, { status: 201 });
+    return NextResponse.json(
+      { ok: true, submission: json?.data || json, source: "panorama-market-api" },
+      { status: 201 },
+    );
   } catch (err) {
-    return NextResponse.json({ ok: false, error: err?.message || "Panorama request failed" }, { status: 502 });
+    return NextResponse.json(
+      { ok: false, error: err?.message || "Panorama request failed" },
+      { status: 502 },
+    );
   }
 }

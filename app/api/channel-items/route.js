@@ -5,7 +5,7 @@ import { addVideoToChannel, getSessionChannel, getVideoById } from "../../../lib
 import { enforceRateLimit } from "../../../lib/rateLimit";
 
 const schema = z.object({
-  videoId: z.string().min(1),
+  videoId: z.string().trim().min(1).max(128),
   action: z.enum(["save", "like"]),
 });
 
@@ -16,10 +16,33 @@ export async function POST(req) {
   if (!session?.privyUserId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const payload = schema.parse(await req.json());
+
+  let raw;
+  try {
+    raw = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+  }
+
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid channel item payload" },
+      { status: 400 },
+    );
+  }
+  const payload = parsed.data;
+
   const profile = await getSessionChannel(session.privyUserId);
+  if (!profile?.channel) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (profile.channel.status !== "active") {
+    return NextResponse.json({ error: "Channel is disabled" }, { status: 403 });
+  }
+
   const videoData = await getVideoById(payload.videoId);
-  if (!videoData) {
+  if (!videoData || (videoData.channel && videoData.channel.status !== "active")) {
     return NextResponse.json({ error: "Video not found" }, { status: 404 });
   }
 

@@ -1,23 +1,52 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "../../../../lib/auth/session";
+import { isStreamyAdmin } from "../../../../lib/auth/admin";
+import { buildServiceAuthHeaders } from "../../../../lib/auth/serviceJwt";
 import { getSessionChannel } from "../../../../lib/db/repositories";
 import { enforceRateLimit } from "../../../../lib/rateLimit";
+import { isSafePublicHttpsUrl } from "../../../../lib/security/url";
+
+const localDevices = globalThis.__streamyPairedDevices || new Map();
+globalThis.__streamyPairedDevices = localDevices;
 
 const castSchema = z.object({
   deviceId: z.string().trim().min(3).max(128),
   videoId: z.string().trim().min(1).max(128),
-  title: z.string().max(256).optional().default("Cast Video"),
-  uri: z.string().url(),
-  captionUri: z.string().url().optional().nullable(),
+  title: z.string().trim().max(256).optional().default("Cast Video"),
+  uri: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine(
+      (u) => isSafePublicHttpsUrl(u),
+      "uri must be a valid public https:// media URL",
+    ),
+  captionUri: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine(
+      (u) => !u || isSafePublicHttpsUrl(u),
+      "captionUri must be a valid public https:// URL",
+    )
+    .optional()
+    .nullable(),
   startPositionMs: z.coerce.number().int().nonnegative().optional().default(0),
 });
 
-function getGraphConfig() {
-  return {
-    baseUrl: String(process.env.STREAMY_GRAPH_API_URL || "").trim().replace(/\/+$/, ""),
-    apiKey: String(process.env.STREAMY_SERVICE_API_KEY || "").trim(),
-  };
+function getGraphBaseUrl() {
+  return String(process.env.STREAMY_GRAPH_API_URL || "").trim().replace(/\/+$/, "");
+}
+
+function resolveProfileUserId(profile) {
+  return (
+    profile?.channel?.ownerUserId ||
+    profile?.channel?.owner_user_id ||
+    profile?.user?.id ||
+    profile?.channel?.id ||
+    ""
+  );
 }
 
 export async function POST(req) {
@@ -25,28 +54,48 @@ export async function POST(req) {
   if (!rl.allowed) return rl.response;
 
   const session = await getSession();
-  const profile = await getSessionChannel(session?.privyUserId);
-  const requestedBy = profile.channel.ownerUserId || profile.channel.id;
+  if (!session?.privyUserId || !session?.channelId) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
+  const profile = await getSessionChannel(session.privyUserId);
+  if (!profile?.channel) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
+  const userId = resolveProfileUserId(profile);
 
-  const body = await req.json();
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid JSON payload" }, { status: 400 });
+  }
+
   const parsed = castSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, error: parsed.error.issues[0]?.message || "Invalid cast payload" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
   const data = parsed.data;
-  const { baseUrl, apiKey } = getGraphConfig();
+  const userDevices = localDevices.get(userId) || [];
+  const ownsDevice = userDevices.some((d) => d.deviceId === data.deviceId);
+  if (!ownsDevice && !isStreamyAdmin(session.privyUserId)) {
+    return NextResponse.json(
+      { ok: false, error: "Forbidden: device is not paired to your account" },
+      { status: 403 },
+    );
+  }
 
+  const baseUrl = getGraphBaseUrl();
   if (baseUrl) {
     try {
       const res = await fetch(`${baseUrl}/devices/${encodeURIComponent(data.deviceId)}/cast`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          ...(apiKey ? { "x-streamy-key": apiKey } : {}),
+          ...buildServiceAuthHeaders({ scope: ["internal:write", "internal:read"] }),
         },
         body: JSON.stringify({
           videoId: data.videoId,
@@ -54,25 +103,29 @@ export async function POST(req) {
           uri: data.uri,
           captionUri: data.captionUri || null,
           startPositionMs: data.startPositionMs,
-          requestedBy,
+          requestedBy: userId,
+          ownerUserId: userId,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        return NextResponse.json({ ok: false, error: json?.error || "Cast failed" }, { status: res.status });
+        return NextResponse.json(
+          { ok: false, error: json?.error || "Cast failed" },
+          { status: res.status },
+        );
       }
       return NextResponse.json({ ok: true, cast: json.data, synced: true });
     } catch (err) {
       return NextResponse.json(
         { ok: false, error: err?.message || "Failed to reach Streamy TV service" },
-        { status: 502 }
+        { status: 502 },
       );
     }
   }
 
   return NextResponse.json({
     ok: true,
-    cast: { ...data, requestedBy, queuedAt: new Date().toISOString() },
+    cast: { ...data, requestedBy: userId, queuedAt: new Date().toISOString() },
     synced: false,
   });
 }

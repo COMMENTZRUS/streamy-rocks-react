@@ -1,9 +1,16 @@
+import { redirect } from "next/navigation";
 import { getSession } from "../../../lib/auth/session";
 import { getSessionChannel } from "../../../lib/db/repositories";
 
 export default async function DashboardPage() {
   const session = await getSession();
-  const profile = await getSessionChannel(session?.privyUserId);
+  if (!session?.privyUserId) {
+    redirect("/login");
+  }
+  const profile = await getSessionChannel(session.privyUserId);
+  if (!profile) {
+    redirect("/login");
+  }
   const userId = profile.user.privyUserId || profile.user.privy_user_id || "unknown";
 
   return (

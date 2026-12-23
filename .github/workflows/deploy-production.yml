@@ -4,6 +4,9 @@ name: Deploy Production
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-production
   cancel-in-progress: true
@@ -22,12 +25,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
 
-      - name: Install Vercel CLI
-        run: npm install -g vercel@latest
+      - name: Install & Verify
+        run: |
+          npm ci --no-audit
+          npm run lint
+          npm test
+
+      - name: Install Vercel CLI (pinned)
+        run: npm install -g vercel@41.4.0
 
       - name: Deploy to production
-        run: vercel deploy --prod --yes --archive=tgz --no-wait --token=${{ secrets.VERCEL_TOKEN }}
+        run: vercel deploy --prod --yes --archive=tgz --no-wait
         env:
-          VERCEL_ORG_ID: team_dGDJe8ZLg6Qd8v6rqWMoQkbF
-          VERCEL_PROJECT_ID: prj_yuZKYNnlW53wQxGhKosfBvILq9K2
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}

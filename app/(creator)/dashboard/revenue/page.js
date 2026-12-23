@@ -1,5 +1,12 @@
+import { redirect } from "next/navigation";
 import { getSession } from "../../../../lib/auth/session";
-import { getRevenueForChannel, getSessionChannel, listPayouts } from "../../../../lib/db/repositories";
+import { isStreamyAdmin } from "../../../../lib/auth/admin";
+import {
+  getChannelAvailableBalanceMicros,
+  getRevenueForChannel,
+  getSessionChannel,
+  listPayouts,
+} from "../../../../lib/db/repositories";
 import { SplitterClaimPanel } from "../../../../components/SplitterClaimPanel";
 
 function microsToUsd(micros) {
@@ -8,14 +15,28 @@ function microsToUsd(micros) {
 
 export default async function DashboardRevenuePage() {
   const session = await getSession();
-  const profile = await getSessionChannel(session?.privyUserId);
-  const rows = await getRevenueForChannel(profile.channel.id);
-  const payouts = await listPayouts(profile.channel.id);
+  if (!session?.privyUserId) {
+    redirect("/login");
+  }
+  const profile = await getSessionChannel(session.privyUserId);
+  if (!profile) {
+    redirect("/login");
+  }
+
+  const isAdmin = isStreamyAdmin(session.privyUserId);
+  const [rows, payouts, availableMicros] = await Promise.all([
+    getRevenueForChannel(profile.channel.id),
+    listPayouts(profile.channel.id),
+    getChannelAvailableBalanceMicros(profile.channel.id),
+  ]);
 
   return (
     <section className="card">
       <h3 style={{ marginTop: 0 }}>Revenue ledger</h3>
-      <p>Creator share is fixed at 20% of gross ad revenue per channel settlement.</p>
+      <p>
+        Creator share is fixed at 20% of gross ad revenue per channel settlement. Available
+        balance: <strong>{microsToUsd(availableMicros)}</strong>.
+      </p>
       <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
         <form action="/api/revenue/settle" method="post">
           <input type="hidden" name="channelId" value={profile.channel.id} />
@@ -56,7 +77,7 @@ export default async function DashboardRevenuePage() {
         <h4>Payout requests</h4>
         <form action="/api/payouts" method="post" className="grid" style={{ maxWidth: 420 }}>
           <input type="hidden" name="channelId" value={profile.channel.id} />
-          <input name="amountMicros" type="number" min="0" placeholder="Amount in micros" required />
+          <input name="amountMicros" type="number" min="1" placeholder="Amount in micros" required />
           <input name="destination" placeholder="Wallet / account destination" />
           <button className="btn btn-secondary" type="submit">Request Payout</button>
         </form>
@@ -66,7 +87,7 @@ export default async function DashboardRevenuePage() {
               <li key={payout.id}>
                 {microsToUsd(payout.amountMicros ?? payout.amount_micros)} - {payout.status}
                 {" "}
-                {(payout.status === "pending") ? (
+                {isAdmin && payout.status === "pending" ? (
                   <>
                     <form action="/api/payouts" method="post" style={{ display: "inline", marginLeft: 8 }}>
                       <input type="hidden" name="action" value="execute" />

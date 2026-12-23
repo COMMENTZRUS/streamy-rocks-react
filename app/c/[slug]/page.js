@@ -2,8 +2,9 @@ import { notFound } from "next/navigation";
 import { getChannelBySlug } from "../../../lib/db/repositories";
 
 export default async function ChannelPage({ params }) {
-  const data = await getChannelBySlug(params.slug);
-  if (!data) notFound();
+  const { slug } = await params;
+  const data = await getChannelBySlug(slug);
+  if (!data || data.channel.status !== "active") notFound();
 
   return (
     <main className="container grid">
@@ -18,7 +19,7 @@ export default async function ChannelPage({ params }) {
         ) : (
           <ul>
             {data.videos.map((video) => (
-              <li key={video.id}>
+              <li key={video.channel_item_id || video.id}>
                 <a href={`/watch/${video.id}`}>{video.title}</a>
                 {" "}
                 <small style={{ opacity: 0.75 }}>

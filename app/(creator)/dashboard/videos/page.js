@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { getSession } from "../../../../lib/auth/session";
 import { getSessionChannel, getChannelBySlug } from "../../../../lib/db/repositories";
 import { VideosUploadForm } from "../../../../components/VideosUploadForm";
@@ -6,7 +7,13 @@ import { PanoramaRfvBoard } from "../../../../components/PanoramaRfvBoard";
 
 export default async function DashboardVideosPage() {
   const session = await getSession();
-  const profile = await getSessionChannel(session?.privyUserId);
+  if (!session?.privyUserId) {
+    redirect("/login");
+  }
+  const profile = await getSessionChannel(session.privyUserId);
+  if (!profile) {
+    redirect("/login");
+  }
   const data = await getChannelBySlug(profile.channel.slug);
 
   return (
@@ -28,7 +35,7 @@ export default async function DashboardVideosPage() {
         {data?.videos?.length ? (
           <ul>
             {data.videos.map((video) => (
-              <li key={video.id}>
+              <li key={video.channel_item_id || video.id}>
                 <a href={`/watch/${video.id}`}>{video.title}</a>
               </li>
             ))}

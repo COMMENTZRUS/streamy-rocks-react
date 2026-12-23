@@ -26,4 +26,12 @@ out
 *.sw?
 
 .vercel
-.env*.local
+
+# Environment & Secret Material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*keypair*.json
+id.json

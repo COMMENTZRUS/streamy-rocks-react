@@ -6,15 +6,30 @@ import { enforceRateLimit } from "../../../lib/rateLimit";
 
 const schema = z.object({
   targetType: z.enum(["video", "channel", "user"]),
-  targetId: z.string().min(1).max(200),
-  reason: z.string().min(3).max(500),
-  notes: z.string().max(2000).optional().default(""),
+  targetId: z.string().trim().min(1).max(200),
+  reason: z.string().trim().min(3).max(500),
+  notes: z.string().trim().max(2000).optional().default(""),
 });
 
 export async function POST(req) {
   const rl = await enforceRateLimit(req, { route: "report", limit: 20, windowMs: 60_000 });
   if (!rl.allowed) return rl.response;
-  const body = schema.parse(await req.json());
+
+  let raw;
+  try {
+    raw = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+  }
+
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "Invalid report payload" },
+      { status: 400 },
+    );
+  }
+  const body = parsed.data;
   const session = await getSession();
   const report = await createContentReport({
     reporterPrivyUserId: session?.privyUserId || "",

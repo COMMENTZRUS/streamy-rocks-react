@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { getSession } from "../../../../lib/auth/session";
+import { isStreamyAdmin } from "../../../../lib/auth/admin";
 import { PanoramaAdProvider } from "../../../../lib/ads/panorama";
 import { settleChannelRevenue } from "../../../../lib/db/repositories";
 import { enforceRateLimit } from "../../../../lib/rateLimit";
@@ -7,16 +9,30 @@ export async function POST(req) {
   const rl = await enforceRateLimit(req, { route: "revenue_reconcile", limit: 20, windowMs: 60_000 });
   if (!rl.allowed) return rl.response;
 
-  const contentType = req.headers.get("content-type") || "";
-  let channelId = "";
-  if (contentType.includes("application/json")) {
-    const body = await req.json().catch(() => ({}));
-    channelId = body.channelId || "";
-  } else {
-    const form = await req.formData();
-    channelId = String(form.get("channelId") || "");
+  const session = await getSession();
+  if (!session?.channelId || !session?.privyUserId) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
-  if (!channelId) return NextResponse.json({ error: "channelId required" }, { status: 400 });
+
+  const contentType = req.headers.get("content-type") || "";
+  let requestedChannelId = "";
+  try {
+    if (contentType.includes("application/json")) {
+      const body = await req.json();
+      requestedChannelId = String(body?.channelId || "").trim();
+    } else {
+      const form = await req.formData();
+      requestedChannelId = String(form.get("channelId") || "").trim();
+    }
+  } catch {
+    return NextResponse.json({ ok: false, error: "Invalid request body" }, { status: 400 });
+  }
+
+  const isAdmin = isStreamyAdmin(session.privyUserId);
+  if (requestedChannelId && requestedChannelId !== session.channelId && !isAdmin) {
+    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+  }
+  const channelId = requestedChannelId && isAdmin ? requestedChannelId : session.channelId;
 
   const provider = new PanoramaAdProvider();
   const now = new Date();

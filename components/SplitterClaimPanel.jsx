@@ -16,13 +16,19 @@ function formatUsdc(microsBigInt) {
   return `${num.toFixed(2)} USDC`;
 }
 
+const IS_PROD = process.env.NODE_ENV === "production";
+const DEFAULT_SOLANA_NETWORK = IS_PROD ? "mainnet-beta" : "devnet";
+const DEFAULT_EVM_CHAIN_ID = IS_PROD ? 8453 : 84532;
+
 export function SplitterClaimPanel({ channelId }) {
   const [chainFamily, setChainFamily] = useState("solana");
-  const [solanaNetwork, setSolanaNetwork] = useState("devnet");
-  const [evmChainId, setEvmChainId] = useState(84532);
+  const [solanaNetwork, setSolanaNetwork] = useState(DEFAULT_SOLANA_NETWORK);
+  const [evmChainId, setEvmChainId] = useState(DEFAULT_EVM_CHAIN_ID);
   const [destinationType, setDestinationType] = useState("splitter");
   const [address, setAddress] = useState("");
-  const [tokenAddress, setTokenAddress] = useState(SOLANA_NETWORK_CONFIG.devnet.usdcMint);
+  const [tokenAddress, setTokenAddress] = useState(
+    SOLANA_NETWORK_CONFIG[DEFAULT_SOLANA_NETWORK].usdcMint,
+  );
   const [panoramaSplitPoolId, setPanoramaSplitPoolId] = useState("");
   const [epochIndex, setEpochIndex] = useState("1");
   const [merkleProof, setMerkleProof] = useState(null);
