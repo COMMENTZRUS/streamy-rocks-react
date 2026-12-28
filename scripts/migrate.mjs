@@ -2,9 +2,14 @@
 import { runMigrations } from "../lib/db/client.js";
 
 async function main() {
+  const optional = process.argv.includes("--optional");
   const usingDirect = Boolean(String(process.env.DIRECT_DATABASE_URL || "").trim());
   const hasUrl = usingDirect || Boolean(String(process.env.DATABASE_URL || "").trim());
   if (!hasUrl) {
+    if (optional) {
+      console.log("[db:migrate] Skipping optional migration (no DATABASE_URL configured).");
+      return;
+    }
     console.error("[db:migrate] Missing DIRECT_DATABASE_URL or DATABASE_URL environment variable.");
     process.exit(1);
   }
@@ -13,6 +18,7 @@ async function main() {
   );
   await runMigrations();
   console.log("[db:migrate] Schema migrations applied successfully.");
+  process.exit(0);
 }
 
 main().catch((err) => {
