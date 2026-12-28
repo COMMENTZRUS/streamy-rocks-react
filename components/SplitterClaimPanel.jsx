@@ -7,6 +7,7 @@ import {
   decodeUint256Hex,
   encodeAvailableAllotmentCall,
   encodeWithdrawAllCall,
+  getBrowserSolanaRpcUrl,
   isValidEvmAddress,
   isValidSolanaAddress,
 } from "../lib/revenue/splitter";
@@ -171,7 +172,7 @@ export function SplitterClaimPanel({ channelId }) {
       setStatusMsg("");
       try {
         const cfg = SOLANA_NETWORK_CONFIG[solanaNetwork];
-        const rpcRes = await fetch(cfg.rpcUrl, {
+        const rpcRes = await fetch(getBrowserSolanaRpcUrl(solanaNetwork), {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -182,6 +183,10 @@ export function SplitterClaimPanel({ channelId }) {
           }),
         });
         const rpcJson = await rpcRes.json();
+        if (!rpcRes.ok || rpcJson?.error) {
+          setStatusMsg(rpcJson?.error?.message || "Failed to query Solana SPL USDC balance.");
+          return;
+        }
         const accounts = rpcJson?.result?.value || [];
         const totalMicros = accounts.reduce(
           (sum, acc) => sum + BigInt(acc?.account?.data?.parsed?.info?.tokenAmount?.amount || "0"),

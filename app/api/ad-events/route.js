@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
-import { PanoramaAdProvider } from "../../../lib/ads/panorama";
+import { PanoramaAdProvider, schedulePanoramaForward } from "../../../lib/ads/panorama";
 import { recordAdEvent } from "../../../lib/db/repositories";
 import { validatePlaybackEvent } from "../../../src/lib/streamyContracts";
 import { enforceRateLimit, hashClientIp } from "../../../lib/rateLimit";
@@ -48,31 +48,33 @@ export async function POST(req) {
     );
   }
 
-  // Never trust client-supplied revenueMicros; derive exclusively from verified Panorama settlement/reconciliation.
-  let serverRevenueMicros = 0;
-  const provider = new PanoramaAdProvider();
-  if (payload.eventType === "impression") {
-    const res = await provider.reportImpression(payload);
-    if (res?.source === "live" && Number.isFinite(Number(res.verifiedRevenueMicros))) {
-      serverRevenueMicros = Math.max(0, Math.floor(Number(res.verifiedRevenueMicros)));
-    }
-  }
-  if (payload.eventType === "complete") {
-    const res = await provider.reportCompletion(payload);
-    if (res?.source === "live" && Number.isFinite(Number(res.verifiedRevenueMicros))) {
-      serverRevenueMicros = Math.max(0, Math.floor(Number(res.verifiedRevenueMicros)));
-    }
-  }
-
+  // Never trust client-supplied revenueMicros; verified revenue arrives via Panorama batch settlement/reconciliation.
   const record = await recordAdEvent({
     videoId: payload.videoId,
     channelId: payload.channelId,
     eventType: payload.eventType,
     viewerSession: payload.viewerSession,
-    revenueMicros: serverRevenueMicros,
+    revenueMicros: 0,
     idempotencyKey,
     ipHash: hashClientIp(rl.ip),
     userAgent: (req.headers.get("user-agent") || "").slice(0, 512),
   });
-  return NextResponse.json({ ok: true, duplicate: Boolean(record?.duplicate) });
+
+  // Forward impressions/completions to Panorama asynchronously so the player/request never blocks on upstream latency.
+  let forwarded = "skipped";
+  if (!record?.duplicate && (payload.eventType === "impression" || payload.eventType === "complete")) {
+    const provider = new PanoramaAdProvider();
+    const task =
+      payload.eventType === "impression"
+        ? () => provider.reportImpression(payload)
+        : () => provider.reportCompletion(payload);
+    schedulePanoramaForward(task, { afterFn: after });
+    forwarded = "queued";
+  }
+
+  return NextResponse.json({
+    ok: true,
+    duplicate: Boolean(record?.duplicate),
+    forwarded,
+  });
 }

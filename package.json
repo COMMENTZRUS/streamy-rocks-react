@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "node --test test/*.test.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
     "smoke": "node scripts/smoke.mjs",
     "contracts:sync": "node ./scripts/sync-streamy-contracts.mjs"
   },

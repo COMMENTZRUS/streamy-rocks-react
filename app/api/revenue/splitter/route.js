@@ -3,15 +3,18 @@ import { z } from "zod";
 import { getSession } from "../../../../lib/auth/session";
 import { isStreamyAdmin } from "../../../../lib/auth/admin";
 import { buildServiceAuthHeaders } from "../../../../lib/auth/serviceJwt";
+import { hasDatabase } from "../../../../lib/db/client";
+import {
+  getSplitterDestination,
+  upsertSplitterDestination,
+} from "../../../../lib/db/repositories";
 import {
   EVM_CHAIN_CONFIG,
   SOLANA_NETWORK_CONFIG,
+  getEvmChainConfig,
   isValidAddressForFamily,
 } from "../../../../lib/revenue/splitter";
 import { enforceRateLimit } from "../../../../lib/rateLimit";
-
-const localDestinations = globalThis.__streamySplitterDestinations || new Map();
-globalThis.__streamySplitterDestinations = localDestinations;
 
 const ALLOWED_EVM_CHAIN_IDS = new Set(Object.keys(EVM_CHAIN_CONFIG).map(Number));
 const ALLOWED_SOLANA_NETWORKS = new Set(Object.keys(SOLANA_NETWORK_CONFIG));
@@ -113,6 +116,7 @@ export async function GET(req) {
     return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
   }
   const channelId = access.channelId;
+  const evmChains = getEvmChainConfig();
 
   const baseUrl = getPayoutsBaseUrl();
   if (baseUrl) {
@@ -122,6 +126,7 @@ export async function GET(req) {
         {
           headers: buildServiceAuthHeaders({ scope: ["internal:read"] }),
           cache: "no-store",
+          signal: AbortSignal.timeout(5000),
         },
       );
       if (res.ok) {
@@ -130,7 +135,7 @@ export async function GET(req) {
           ok: true,
           asset: "USDC",
           destination: json?.data || null,
-          evmChains: EVM_CHAIN_CONFIG,
+          evmChains,
           solanaNetworks: SOLANA_NETWORK_CONFIG,
           defaults: {
             solanaNetwork: getDefaultSolanaNetwork(),
@@ -140,21 +145,22 @@ export async function GET(req) {
         });
       }
     } catch {
-      // Fall back to local cache when payouts service is unreachable in local dev
+      // Fall back to persistent DB (or local memory when DATABASE_URL is unset)
     }
   }
 
+  const destination = await getSplitterDestination(channelId);
   return NextResponse.json({
     ok: true,
     asset: "USDC",
-    destination: localDestinations.get(channelId) || null,
-    evmChains: EVM_CHAIN_CONFIG,
+    destination,
+    evmChains,
     solanaNetworks: SOLANA_NETWORK_CONFIG,
     defaults: {
       solanaNetwork: getDefaultSolanaNetwork(),
       evmChainId: getDefaultEvmChainId(),
     },
-    source: "local",
+    source: hasDatabase() ? "postgres" : "local",
   });
 }
 
@@ -193,6 +199,7 @@ export async function POST(req) {
 
   const data = parsed.data;
   const channelId = access.channelId;
+  const evmChains = getEvmChainConfig();
   let record;
 
   if (data.chainFamily === "solana") {
@@ -215,7 +222,7 @@ export async function POST(req) {
     };
   } else {
     const evmChainId = data.chainId !== null ? Number(data.chainId) : getDefaultEvmChainId();
-    const evmCfg = EVM_CHAIN_CONFIG[evmChainId];
+    const evmCfg = evmChains[evmChainId];
     if (!evmCfg) {
       return NextResponse.json(
         { ok: false, error: `Unsupported EVM chainId: ${evmChainId}` },
@@ -238,7 +245,7 @@ export async function POST(req) {
     };
   }
 
-  localDestinations.set(channelId, record);
+  const persisted = await upsertSplitterDestination(record);
 
   const baseUrl = getPayoutsBaseUrl();
   let syncedToPayouts = false;
@@ -253,16 +260,17 @@ export async function POST(req) {
             ...buildServiceAuthHeaders({ scope: ["internal:write", "internal:read"] }),
           },
           body: JSON.stringify({
-            chainFamily: record.chainFamily,
-            network: record.network,
-            destinationType: record.destinationType,
-            address: record.address,
-            chainId: record.chainId,
-            tokenAddress: record.tokenAddress,
-            panoramaSplitPoolId: record.panoramaSplitPoolId,
-            splitterProgramId: record.splitterProgramId,
-            collaborators: record.collaborators,
+            chainFamily: persisted.chainFamily,
+            network: persisted.network,
+            destinationType: persisted.destinationType,
+            address: persisted.address,
+            chainId: persisted.chainId,
+            tokenAddress: persisted.tokenAddress,
+            panoramaSplitPoolId: persisted.panoramaSplitPoolId,
+            splitterProgramId: persisted.splitterProgramId,
+            collaborators: persisted.collaborators,
           }),
+          signal: AbortSignal.timeout(5000),
         },
       );
       syncedToPayouts = res.ok;
@@ -271,5 +279,10 @@ export async function POST(req) {
     }
   }
 
-  return NextResponse.json({ ok: true, destination: record, syncedToPayouts });
+  return NextResponse.json({
+    ok: true,
+    destination: persisted,
+    syncedToPayouts,
+    source: hasDatabase() ? "postgres" : "local",
+  });
 }

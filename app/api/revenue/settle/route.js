@@ -37,5 +37,11 @@ export async function POST(req) {
   const row = await settleChannelRevenue(channelId);
   const grossMicros = Number(row?.grossMicros ?? row?.gross_micros ?? 0);
   const check = calculateSplit(grossMicros);
-  return NextResponse.json({ ok: true, row, check });
+  return NextResponse.json({
+    ok: true,
+    row,
+    check,
+    batchSize: Number(row?.batchSize ?? 0),
+    hasMore: Boolean(row?.hasMore),
+  });
 }

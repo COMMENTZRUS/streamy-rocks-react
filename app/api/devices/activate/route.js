@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "../../../../lib/auth/session";
 import { buildServiceAuthHeaders } from "../../../../lib/auth/serviceJwt";
-import { getSessionChannel } from "../../../../lib/db/repositories";
+import {
+  getSessionChannel,
+  listPairedDevices,
+  upsertPairedDevice,
+} from "../../../../lib/db/repositories";
 import { enforceRateLimit } from "../../../../lib/rateLimit";
-
-const localDevices = globalThis.__streamyPairedDevices || new Map();
-globalThis.__streamyPairedDevices = localDevices;
 
 const confirmSchema = z.object({
   userCode: z
@@ -43,10 +44,11 @@ export async function GET(req) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
   const userId = resolveProfileUserId(profile);
+  const devices = await listPairedDevices(userId);
   return NextResponse.json({
     ok: true,
     userId,
-    devices: localDevices.get(userId) || [],
+    devices,
   });
 }
 
@@ -91,6 +93,7 @@ export async function POST(req) {
           ...buildServiceAuthHeaders({ scope: ["internal:write", "internal:read"] }),
         },
         body: JSON.stringify({ userCode, userId }),
+        signal: AbortSignal.timeout(5000),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -100,17 +103,14 @@ export async function POST(req) {
         );
       }
       const paired = json.data;
-      const list = localDevices.get(userId) || [];
-      if (!list.some((d) => d.deviceId === paired.deviceId)) {
-        list.unshift({
-          deviceId: paired.deviceId,
-          deviceName: paired.deviceName || "Streamy Stick",
-          ownerUserId: userId,
-          pairedAt: new Date().toISOString(),
-        });
-        localDevices.set(userId, list);
-      }
-      return NextResponse.json({ ok: true, device: paired, synced: true });
+      const persisted = await upsertPairedDevice({
+        ownerUserId: userId,
+        deviceId: paired.deviceId,
+        deviceName: paired.deviceName || "Streamy Stick",
+        status: paired.status || "approved",
+        pairedAt: paired.pairedAt,
+      });
+      return NextResponse.json({ ok: true, device: { ...paired, ...persisted }, synced: true });
     } catch (err) {
       return NextResponse.json(
         { ok: false, error: err?.message || "Could not reach Streamy TV activation server" },
@@ -120,19 +120,12 @@ export async function POST(req) {
   }
 
   // Standalone fallback when STREAMY_GRAPH_API_URL is unset
-  const fallbackDevice = {
+  const fallbackDevice = await upsertPairedDevice({
+    ownerUserId: userId,
     deviceId: `stick-${userCode.replace(/[^A-Z0-9]/g, "").toLowerCase()}`,
     deviceName: "Streamy HDMI Stick",
-    userId,
-    ownerUserId: userId,
     status: "approved",
-    pairedAt: new Date().toISOString(),
-  };
-  const list = localDevices.get(userId) || [];
-  if (!list.some((d) => d.deviceId === fallbackDevice.deviceId)) {
-    list.unshift(fallbackDevice);
-    localDevices.set(userId, list);
-  }
+  });
 
   return NextResponse.json({ ok: true, device: fallbackDevice, synced: false });
 }

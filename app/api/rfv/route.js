@@ -4,6 +4,7 @@ import { getSession } from "../../../lib/auth/session";
 import { getSessionChannel } from "../../../lib/db/repositories";
 import { isClaimableSolanaWallet } from "../../../lib/revenue/splitter";
 import { getPanoramaApiBaseUrl, getPanoramaServiceToken } from "../../../lib/config/panorama";
+import { getPanoramaFetchTimeoutMs } from "../../../lib/ads/panorama";
 import { enforceRateLimit } from "../../../lib/rateLimit";
 import { isSafePublicHttpsUrl } from "../../../lib/security/url";
 
@@ -51,6 +52,7 @@ export async function GET(req) {
       const res = await fetch(`${baseUrl}/v1/rfv/requests`, {
         headers: token ? { "x-panorama-service-token": token } : {},
         cache: "no-store",
+        signal: AbortSignal.timeout(getPanoramaFetchTimeoutMs()),
       });
       if (res.ok) {
         const json = await res.json();
@@ -142,6 +144,7 @@ export async function POST(req) {
           payoutWallet: data.payoutWallet || undefined,
           creatorKey: profile.channel.id,
         }),
+        signal: AbortSignal.timeout(getPanoramaFetchTimeoutMs()),
       },
     );
     const json = await res.json();

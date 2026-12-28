@@ -3,12 +3,14 @@ import { z } from "zod";
 import { getSession } from "../../../../lib/auth/session";
 import { isStreamyAdmin } from "../../../../lib/auth/admin";
 import { buildServiceAuthHeaders } from "../../../../lib/auth/serviceJwt";
-import { getSessionChannel } from "../../../../lib/db/repositories";
+import {
+  enqueueDeviceCast,
+  getSessionChannel,
+  listDeviceCastQueue,
+  userOwnsPairedDevice,
+} from "../../../../lib/db/repositories";
 import { enforceRateLimit } from "../../../../lib/rateLimit";
 import { isSafePublicHttpsUrl } from "../../../../lib/security/url";
-
-const localDevices = globalThis.__streamyPairedDevices || new Map();
-globalThis.__streamyPairedDevices = localDevices;
 
 const castSchema = z.object({
   deviceId: z.string().trim().min(3).max(128),
@@ -49,6 +51,35 @@ function resolveProfileUserId(profile) {
   );
 }
 
+export async function GET(req) {
+  const rl = await enforceRateLimit(req, { route: "devices_cast_get", limit: 60, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
+  const session = await getSession();
+  if (!session?.privyUserId || !session?.channelId) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
+  const profile = await getSessionChannel(session.privyUserId);
+  if (!profile?.channel) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
+  const userId = resolveProfileUserId(profile);
+  const { searchParams } = new URL(req.url);
+  const deviceId = String(searchParams.get("deviceId") || "").trim();
+  if (!deviceId) {
+    return NextResponse.json({ ok: false, error: "deviceId is required" }, { status: 400 });
+  }
+  const ownsDevice = await userOwnsPairedDevice(userId, deviceId);
+  if (!ownsDevice && !isStreamyAdmin(session.privyUserId)) {
+    return NextResponse.json(
+      { ok: false, error: "Forbidden: device is not paired to your account" },
+      { status: 403 },
+    );
+  }
+  const queue = await listDeviceCastQueue(deviceId);
+  return NextResponse.json({ ok: true, deviceId, queue });
+}
+
 export async function POST(req) {
   const rl = await enforceRateLimit(req, { route: "devices_cast", limit: 60, windowMs: 60_000 });
   if (!rl.allowed) return rl.response;
@@ -79,8 +110,7 @@ export async function POST(req) {
   }
 
   const data = parsed.data;
-  const userDevices = localDevices.get(userId) || [];
-  const ownsDevice = userDevices.some((d) => d.deviceId === data.deviceId);
+  const ownsDevice = await userOwnsPairedDevice(userId, data.deviceId);
   if (!ownsDevice && !isStreamyAdmin(session.privyUserId)) {
     return NextResponse.json(
       { ok: false, error: "Forbidden: device is not paired to your account" },
@@ -106,6 +136,7 @@ export async function POST(req) {
           requestedBy: userId,
           ownerUserId: userId,
         }),
+        signal: AbortSignal.timeout(5000),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -123,9 +154,19 @@ export async function POST(req) {
     }
   }
 
+  const persisted = await enqueueDeviceCast({
+    deviceId: data.deviceId,
+    ownerUserId: userId,
+    videoId: data.videoId,
+    title: data.title,
+    uri: data.uri,
+    captionUri: data.captionUri || null,
+    startPositionMs: data.startPositionMs,
+  });
+
   return NextResponse.json({
     ok: true,
-    cast: { ...data, requestedBy: userId, queuedAt: new Date().toISOString() },
+    cast: persisted,
     synced: false,
   });
 }
